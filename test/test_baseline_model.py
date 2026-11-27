@@ -101,7 +101,9 @@ class BaselineModelTests(unittest.TestCase):
             result = baseline.optimize_threshold(target, probabilities)
             self.assertGreater(result["probability_threshold"], probabilities.max())
 
-    def test_linear_shap_matches_exact_all_training_background_and_is_chunk_invariant(self):
+    def test_probability_shap_matches_enumerated_game_and_is_chunk_invariant(self):
+        from math import comb
+        from scipy.special import expit
         rng = np.random.default_rng(config.RANDOM_SEED)
         features = rng.normal(size=(207, 4))
         features[:, -1] = 3.
@@ -111,12 +113,27 @@ class BaselineModelTests(unittest.TestCase):
         model = SimpleNamespace(coef_=coefficients[None, :], intercept_=np.array([intercept]),
                                 decision_function=lambda values: intercept + values @ coefficients)
         mean = features.mean(axis=0)
-        expected = (features - mean) * coefficients
-        with TemporaryDirectory() as directory:
+        with TemporaryDirectory() as directory, patch.object(config, "SHAP_SAMPLE_ROWS", 61), \
+                patch.object(config, "SHAP_BACKGROUND_ROWS", 19):
             root = Path(directory)
-            with patch.object(config, "BASELINE_SHAP_CHUNK_ROWS", 17):
+            sample_positions, background_positions = baseline.shap_training_positions(len(features))
+            sample, background = features[sample_positions], features[background_positions]
+            expected = np.zeros_like(sample)
+            for row, values in enumerate(sample):
+                coalition_values = {}
+                for mask in range(2 ** len(names)):
+                    present = [index for index in range(len(names)) if mask & (1 << index)]
+                    hybrid = background.copy()
+                    hybrid[:, present] = values[present]
+                    coalition_values[mask] = expit(intercept + hybrid @ coefficients).mean()
+                for index in range(len(names)):
+                    for mask in range(2 ** len(names)):
+                        if not mask & (1 << index):
+                            weight = 1 / (len(names) * comb(len(names) - 1, mask.bit_count()))
+                            expected[row, index] += weight * (coalition_values[mask | (1 << index)] - coalition_values[mask])
+            with patch.object(config, "SHAP_CHUNK_ROWS", 17):
                 report = baseline.export_shap(model, features, names, root / "first", {})
-            with patch.object(config, "BASELINE_SHAP_CHUNK_ROWS", 29):
+            with patch.object(config, "SHAP_CHUNK_ROWS", 29):
                 repeated = baseline.export_shap(model, features, names, root / "second", {})
             indexed = report.set_index("variable").loc[names]
             np.testing.assert_allclose(indexed.mean_abs_shap, np.abs(expected).mean(axis=0))
@@ -125,12 +142,14 @@ class BaselineModelTests(unittest.TestCase):
             np.testing.assert_allclose(indexed.min_shap, expected.min(axis=0))
             np.testing.assert_allclose(indexed.max_shap, expected.max(axis=0))
             np.testing.assert_allclose(indexed.mean_training_woe, mean)
-            self.assertTrue(report.background_rows.eq(len(features)).all())
-            self.assertTrue(report.explained_rows.eq(len(features)).all())
+            self.assertTrue(report.background_rows.eq(len(background)).all())
+            self.assertTrue(report.explained_rows.eq(len(sample)).all())
+            self.assertTrue(report.available_training_rows.eq(len(features)).all())
             self.assertTrue(report.background_partition.eq("training").all())
             self.assertTrue(report.explained_partition.eq("training").all())
-            self.assertTrue(report.shap_units.eq("log_odds").all())
-            np.testing.assert_allclose(report.expected_value_log_odds, intercept + mean @ coefficients)
+            self.assertTrue(report.shap_units.eq("probability").all())
+            self.assertTrue(report.feature_perturbation.eq("interventional").all())
+            np.testing.assert_allclose(report.base_value, expit(intercept + background @ coefficients).mean())
             self.assertLess(report.max_additivity_error.max(), 1e-12)
             self.assertAlmostEqual(report.importance_share.sum(), 1.)
             self.assertTrue(report.mean_abs_shap.is_monotonic_decreasing)
@@ -186,7 +205,7 @@ class BaselineModelTests(unittest.TestCase):
             self.assertTrue((output / config.BASELINE_ROC_PATH.name).read_bytes().startswith(b"\x89PNG\r\n\x1a\n"))
             shap_report = pd.read_csv(output / config.BASELINE_SHAP_PATH.name)
             self.assertEqual(set(shap_report.variable), {"tas", "landcover"})
-            self.assertTrue(shap_report.background_rows.eq(coverage["rows"]).all())
+            self.assertTrue(shap_report.background_rows.eq(min(coverage["rows"], config.SHAP_BACKGROUND_ROWS)).all())
             self.assertTrue((output / config.BASELINE_SHAP_PLOT_PATH.name).read_bytes().startswith(b"\x89PNG"))
             with xr.open_dataset(output / config.BASELINE_PROBABILITIES_PATH.name) as exported:
                 self.assertEqual(set(exported.data_vars), {"large_fire_probability", "partition"})

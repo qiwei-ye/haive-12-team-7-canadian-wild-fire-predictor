@@ -166,8 +166,8 @@ that separate evaluation.
 | `baseline/baseline_performance.csv` | One row per training/validation/test partition: TN, FP, FN, TP counts, probability-based ROC-AUC, optimized threshold, total/mean cost, unflag-everything comparison cost, precision, recall, specificity, F1, and accuracy. Includes all candidate mean/std/fold AUCs in the JSON-valued `cv_auc_by_C` field. |
 | `baseline/baseline_performance.png` | ROC curves and AUCs for all three partitions; training is marked in-sample. Matching coloured dots mark the selected threshold's operating point on each curve. |
 | `baseline/baseline_probabilities.nc` | Fitted `large_fire_probability(time, cell)` and `partition(time)` for every retained training/validation/test cell-day, with the input time, cell IDs, latitude/longitude coordinates, and CRS metadata. No predictor or observed-target values are included. |
-| `baseline/baseline_shap.csv` | One row per selected predictor, ranked by mean absolute SHAP, with importance share, signed mean, standard deviation, range, coefficient, training WoE mean, expected log odds, additivity error, and model/background metadata. |
-| `baseline/baseline_shap.png` | Global feature importance as mean absolute SHAP values on the log-odds scale, over every training cell-day. |
+| `baseline/baseline_shap.csv` | Selected-predictor probability SHAP summaries: mean absolute contribution, importance share, signed mean, standard deviation, range, base probability, additivity error, and common sampling/background metadata. Model coefficients retain their log-odds units. |
+| `baseline/baseline_shap.png` | Mean absolute probability SHAP on the common sampled training cell-days and background used for all three models. |
 
 The probability NetCDF uses compressed float64 values from the final model fitted
 on all training rows. Training probabilities are in-sample, rather than out-of-fold;
@@ -177,16 +177,20 @@ validation/test probabilities use the same fitted model. Dates and cells match
 and cost metadata document the exported predictions. Each `--fit` run writes this
 file alongside the other regression outputs.
 
-Each fit also uses SHAP's interventional `LinearExplainer` to explain the final
-model on its WoE inputs. The background uses the exact mean of **all training
-rows**, without sampling or validation/test data. For feature `j`, the exact
-contribution is `coefficient_j * (WoE_j - mean_training_WoE_j)`; the expected
-log odds plus the contributions reconstruct each model decision score, which is
-checked during export. Explanations are computed in bounded chunks and aggregated
-over all training rows. Importance shares sum to one when any contribution varies.
-Signed means are approximately zero because the background and explained rows
-are the same; they do not describe a feature's overall direction. These are
-model contributions in log odds, rather than probability changes or causal effects.
+All three models explain the positive-class **probability**, using identical
+training row positions: up to `SHAP_SAMPLE_ROWS` (5,000) explained cell-days and
+`SHAP_BACKGROUND_ROWS` (100) background cell-days, sampled without replacement
+with `RANDOM_SEED`. Validation/test rows are excluded. Work is bounded by
+`SHAP_CHUNK_ROWS`. Each model's base value is its mean background probability;
+base value plus contributions must reconstruct its predicted probability.
+
+The baseline uses `ExactExplainer` on its logistic probability function and
+training-fitted WoE inputs. It enumerates feature coalitions for the selected
+predictors; the logistic link is applied inside the explanation. Applying a
+sigmoid to individual log-odds SHAP values would not produce probability SHAP.
+Importance shares sum to one when contributions vary. Contributions are model
+attributions under the specified background and do not establish causal effects.
+CSV SHAP values are probability differences: `0.001` means 0.1 percentage point.
 
 Standard metrics are ratios from 0 to 1: precision is `TP / (TP + FP)`, recall is
 `TP / (TP + FN)`, and specificity is `TN / (TN + FP)`. These use 0 when their
@@ -297,17 +301,18 @@ probabilities use the native ensemble scores (`probability_type="raw"`).
 Feature importances describe the fitted forest/XGBoost model, aggregated to
 original selected predictors.
 
-Each ensemble also exports exact, path-dependent TreeSHAP contributions on a
-uniform sample of up to `TREE_SHAP_SAMPLE_ROWS` (5,000) training cell-days, sampled
-without replacement with `RANDOM_SEED`. Computation uses bounded chunks controlled
-by `TREE_SHAP_CHUNK_ROWS`. One-hot land-cover contributions are summed per row
-before calculating the original variable's mean absolute SHAP importance.
-The base value plus grouped contributions is checked against the base model.
-The reports explain the fitted ensemble: Random Forest SHAP uses probability
-units; XGBoost SHAP uses log odds. CSV metadata records the sample, units,
-SHAP version, expected value, and reconstruction error; the plot ranks variables
-by mean absolute SHAP. SHAP magnitudes on different output scales are not directly
-comparable between models.
+Both ensembles use `TreeExplainer(model_output="probability",
+feature_perturbation="interventional")` with the same explained/background
+training rows as the baseline. One-hot land-cover contributions are summed per
+row before calculating the original variable's mean absolute SHAP importance.
+Base value plus grouped contributions must reconstruct the positive-class
+probability. All three CSVs and plots use probability units, with common sampling
+and background sizes; importance shares describe each model's relative allocation.
+CSV metadata records the explainer, sample, background, units, base probability,
+and reconstruction error. Tree exports check reconstruction with absolute
+tolerance `1e-5` (0.001 percentage point) plus relative tolerance `1e-4`.
+Attribution algorithms and predictor representations
+still differ between the linear WoE model and the raw-feature tree ensembles.
 
 The fitted estimator and its encoder are saved in `model.joblib` so
 predictions or exports can be reproduced without repeating the grid search.

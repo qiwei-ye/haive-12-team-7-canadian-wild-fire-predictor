@@ -8,8 +8,8 @@ predictors keep one bin per observed training category. Regression uses selected
 data/inputs predictors and the
 existing WoE values, with five-fold stratified CV to select C. Bins and prior
 variable selection are fixed, so CV is conditional on full-training preprocessing.
-SHAP feature importance explains fitted log odds against the full training WoE
-mean; validation/test rows do not contribute to the explanation background.
+SHAP feature importance explains fitted probabilities using the same sampled
+training rows and background as the tree models; heldout rows are excluded.
 """
 
 import argparse
@@ -21,6 +21,7 @@ import warnings
 import numpy as np
 from optbinning import OptimalBinning
 import pandas as pd
+from scipy.special import expit
 import xarray as xr
 from sklearn.exceptions import ConvergenceWarning
 from sklearn.linear_model import LogisticRegression
@@ -444,11 +445,20 @@ def export_probabilities(input_path, partition_probabilities, output_path, metad
     return output_path
 
 
-def export_shap(model, features, names, output_dir, metadata):
-    """Export exact interventional linear SHAP importance over all training rows.
+def shap_training_positions(row_count):
+    """Choose identical explained/background positions for all training models."""
+    if row_count < 1 or min(config.SHAP_SAMPLE_ROWS, config.SHAP_BACKGROUND_ROWS, config.SHAP_CHUNK_ROWS) < 1:
+        raise ValueError("SHAP training population, samples, background, and chunks must be positive")
+    def positions(count):
+        return np.sort(np.random.RandomState(config.RANDOM_SEED).choice(row_count, min(count, row_count), replace=False))
+    return positions(config.SHAP_SAMPLE_ROWS), positions(config.SHAP_BACKGROUND_ROWS)
 
-    For WoE inputs, phi_j = beta_j * (WoE_j - mean_training_WoE_j).
-    The output scale is log odds, not probability or a causal effect.
+
+def export_shap(model, features, names, output_dir, metadata):
+    """Explain positive-class probabilities by exact interventional enumeration.
+
+    The logistic link is evaluated inside the explainer, so contributions are
+    probability changes against the common sampled training background.
     """
     import shap
     from matplotlib.figure import Figure
@@ -461,44 +471,56 @@ def export_shap(model, features, names, output_dir, metadata):
             or not np.isfinite(features).all() or not np.isfinite(coefficients).all()):
         raise ValueError("SHAP requires finite training WoE values and matching model predictors")
     mean = features.mean(axis=0)
-    # Supplying exact moments avoids SHAP's default sampling of the background.
-    explainer = shap.LinearExplainer((coefficients, float(model.intercept_[0])), (mean, None))
-    expected_value = float(explainer.expected_value)
+    sample_positions, background_positions = shap_training_positions(len(features))
+    sample, background = features[sample_positions], features[background_positions]
+    def probability(values):
+        return expit(float(model.intercept_[0]) + values @ coefficients)
+    explainer = shap.ExactExplainer(probability, shap.maskers.Independent(background, max_samples=len(background)))
+    expected_value = float(probability(background).mean())
     total_abs = np.zeros(len(names))
     total = np.zeros(len(names))
     total_squared = np.zeros(len(names))
     minimum, maximum = np.full(len(names), np.inf), np.full(len(names), -np.inf)
     max_error = 0.
     with threadpool_limits(limits=1):
-        for start in range(0, len(features), config.BASELINE_SHAP_CHUNK_ROWS):
-            chunk = features[start:start + config.BASELINE_SHAP_CHUNK_ROWS]
-            values = np.asarray(explainer.shap_values(chunk), dtype=np.float64)
-            prediction = model.decision_function(chunk)
+        for start in range(0, len(sample), config.SHAP_CHUNK_ROWS):
+            chunk = sample[start:start + config.SHAP_CHUNK_ROWS]
+            explanation = explainer(chunk, max_evals=2 ** len(names), silent=True)
+            values = np.asarray(explanation.values, dtype=np.float64)
+            prediction = probability(chunk)
             reconstructed = expected_value + values.sum(axis=1)
             if (values.shape != chunk.shape or not np.isfinite(values).all()
+                    or not np.allclose(explanation.base_values, expected_value, rtol=1e-10, atol=1e-10)
                     or not np.allclose(reconstructed, prediction, rtol=1e-10, atol=1e-10)):
-                raise ValueError("Linear SHAP values do not reconstruct model log odds")
+                raise ValueError("Baseline SHAP values do not reconstruct model probabilities")
             max_error = max(max_error, float(np.max(np.abs(reconstructed - prediction))))
             total_abs += np.abs(values).sum(axis=0)
             total += values.sum(axis=0)
             total_squared += np.square(values).sum(axis=0)
             minimum = np.minimum(minimum, values.min(axis=0))
             maximum = np.maximum(maximum, values.max(axis=0))
-    mean_abs, mean_signed = total_abs / len(features), total / len(features)
+            if start == 0 or (start + config.SHAP_CHUNK_ROWS) // 1000 != start // 1000:
+                LOGGER.info("Baseline probability SHAP: %s/%s sampled training rows",
+                            min(start + config.SHAP_CHUNK_ROWS, len(sample)), len(sample))
+    mean_abs, mean_signed = total_abs / len(sample), total / len(sample)
     report = pd.DataFrame({
         "variable": names, "mean_abs_shap": mean_abs,
         "importance_share": mean_abs / mean_abs.sum() if mean_abs.sum() else np.zeros(len(names)),
         "mean_shap": mean_signed,
-        "std_shap": np.sqrt(np.maximum(total_squared / len(features) - mean_signed ** 2, 0)),
+        "std_shap": np.sqrt(np.maximum(total_squared / len(sample) - mean_signed ** 2, 0)),
         "min_shap": minimum, "max_shap": maximum,
         "coefficient": coefficients, "mean_training_woe": mean,
     }).sort_values("mean_abs_shap", ascending=False, kind="stable").reset_index(drop=True)
     report.insert(0, "rank", np.arange(1, len(report) + 1))
-    for name, value in {**metadata, "explainer": "LinearExplainer_interventional",
-                        "shap_version": shap.__version__, "shap_units": "log_odds",
+    for name, value in {**metadata, "model": "baseline", "explainer": "ExactExplainer",
+                        "shap_version": shap.__version__, "shap_units": "probability",
+                        "explained_output": "large_fire_probability", "feature_perturbation": "interventional",
                         "background_partition": "training", "explained_partition": "training",
-                        "background_rows": len(features), "explained_rows": len(features),
-                        "expected_value_log_odds": expected_value,
+                        "available_training_rows": len(features), "background_rows": len(background),
+                        "explained_rows": len(sample), "sample_random_seed": config.RANDOM_SEED,
+                        "background_random_seed": config.RANDOM_SEED,
+                        "sampling": "Uniform without replacement from training only",
+                        "base_value": expected_value,
                         "max_additivity_error": max_error}.items():
         report[name] = value
     output_dir = Path(output_dir)
@@ -518,8 +540,8 @@ def export_shap(model, features, names, output_dir, metadata):
     axis.barh(positions, report.mean_abs_shap, color="#26758e")
     axis.set_yticks(positions, report.variable)
     axis.invert_yaxis()
-    axis.set(xlabel="Mean absolute SHAP value (log odds)",
-             title=f"Baseline feature importance\nAll {len(features):,} training cell-days; exact training background")
+    axis.set(xlabel="Mean absolute SHAP value (probability)",
+             title=f"Baseline feature importance\n{len(sample):,} sampled training cell-days; {len(background):,} background rows")
     axis.grid(axis="x", alpha=.2)
     axis.set_axisbelow(True)
     path = output_dir / config.BASELINE_SHAP_PLOT_PATH.name
@@ -530,7 +552,7 @@ def export_shap(model, features, names, output_dir, metadata):
     finally:
         temporary.unlink(missing_ok=True)
         figure.clear()
-    LOGGER.info("Saved exact training SHAP importance; maximum log-odds reconstruction error %.3g", max_error)
+    LOGGER.info("Saved baseline probability SHAP; maximum reconstruction error %.3g", max_error)
     return report
 
 

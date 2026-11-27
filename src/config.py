@@ -198,13 +198,15 @@ BASELINE_ROC_PATH = BASELINE_OUTPUTS_DIR / "baseline_performance.png"
 BASELINE_PROBABILITIES_PATH = BASELINE_OUTPUTS_DIR / "baseline_probabilities.nc"
 BASELINE_SHAP_PATH = BASELINE_OUTPUTS_DIR / "baseline_shap.csv"
 BASELINE_SHAP_PLOT_PATH = BASELINE_OUTPUTS_DIR / "baseline_shap.png"
-BASELINE_SHAP_CHUNK_ROWS = 100_000
+
+# Common training-only SHAP population and probability scale for all models.
+SHAP_SAMPLE_ROWS = 5_000
+SHAP_BACKGROUND_ROWS = 100
+SHAP_CHUNK_ROWS = 128
 
 # Raw selected-feature tree models share the baseline CV folds and decision costs.
 # Parallelise trees within a fit; grid-search candidates/folds run sequentially.
 TREE_MODEL_N_JOBS = -1
-TREE_SHAP_SAMPLE_ROWS = 5_000
-TREE_SHAP_CHUNK_ROWS = 128
 RANDOM_FOREST_PARAMETERS = {
     "n_estimators": 300,
     "bootstrap": True,

@@ -28,7 +28,7 @@ class TreeExportTests(unittest.TestCase):
         preprocessing.fit(features)
 
         def contributions(encoded):
-            return np.column_stack((.01 * encoded[:, 0],
+            return np.column_stack((.01 * (encoded[:, 0] - 2.5),
                                     .06 * encoded[:, 1] - .03,
                                     .04 * encoded[:, 2] - .02))
 
@@ -41,11 +41,15 @@ class TreeExportTests(unittest.TestCase):
         explainer = SimpleNamespace(expected_value=np.array([.7, .3]),
             shap_values=lambda values, check_additivity: np.stack((-contributions(values), contributions(values)), axis=-1))
         with TemporaryDirectory() as directory, patch("shap.TreeExplainer", return_value=explainer), \
-                patch.object(config, "TREE_SHAP_SAMPLE_ROWS", 4), patch.object(config, "TREE_SHAP_CHUNK_ROWS", 2):
+                patch.object(config, "SHAP_SAMPLE_ROWS", 4), patch.object(config, "SHAP_CHUNK_ROWS", 2):
             report = tree_models.export_tree_shap(pipeline, features, list(features), "randomforest", Path(directory), {})
+            original = explainer.shap_values
+            explainer.shap_values = lambda values, check_additivity: original(values, check_additivity) + .1
+            with self.assertRaisesRegex(ValueError, "do not reconstruct model probabilities"):
+                tree_models.export_tree_shap(pipeline, features, list(features), "randomforest", Path(directory), {})
         indexed = report.set_index("variable")
         self.assertAlmostEqual(indexed.loc["landcover", "mean_abs_shap"], .01)
-        self.assertAlmostEqual(indexed.loc["tas", "mean_abs_shap"], .025)
+        self.assertAlmostEqual(indexed.loc["tas", "mean_abs_shap"], .01)
         self.assertEqual(indexed.loc["landcover", "encoded_columns"], 2)
         self.assertLess(report.max_additivity_error.max(), 1e-12)
 
@@ -74,8 +78,9 @@ class TreeExportTests(unittest.TestCase):
             original = input_path.read_bytes()
             stack.enter_context(patch.object(config, "TIME_WINDOWS", windows))
             stack.enter_context(patch.object(config, "TREE_MODEL_N_JOBS", 1))
-            stack.enter_context(patch.object(config, "TREE_SHAP_SAMPLE_ROWS", 80))
-            stack.enter_context(patch.object(config, "TREE_SHAP_CHUNK_ROWS", 23))
+            stack.enter_context(patch.object(config, "SHAP_SAMPLE_ROWS", 80))
+            stack.enter_context(patch.object(config, "SHAP_BACKGROUND_ROWS", 20))
+            stack.enter_context(patch.object(config, "SHAP_CHUNK_ROWS", 23))
             stack.enter_context(patch.object(config, "BINNING_OUTPUT_PATH", root / "no-bins.csv"))
             stack.enter_context(patch.object(config, "RANDOM_FOREST_PARAMETERS", {
                 **config.RANDOM_FOREST_PARAMETERS, "n_estimators": 5,
@@ -104,7 +109,13 @@ class TreeExportTests(unittest.TestCase):
                     self.assertTrue(shap_report.probability_type.eq("raw").all())
                     self.assertAlmostEqual(shap_report.importance_share.sum(), 1.)
                     self.assertLess(shap_report.max_additivity_error.max(), 1e-4)
-                    self.assertEqual(shap_report.shap_units.iloc[0], "probability" if name == "randomforest" else "log_odds")
+                    self.assertTrue(shap_report.shap_units.eq("probability").all())
+                    self.assertTrue(shap_report.background_rows.eq(20).all())
+                    self.assertTrue(shap_report.feature_perturbation.eq("interventional").all())
+                    positions, background_positions = tree_models.shap_training_positions(240)
+                    training, _, _ = tree_models.load_selected_partition(input_path, "training")
+                    expected_base = model.predict_proba(training.iloc[background_positions])[:, 1].mean()
+                    np.testing.assert_allclose(shap_report.base_value, expected_base, rtol=1e-5, atol=1e-7)
                     loaded = joblib.load(output / f"{name}_model.joblib")
                     self.assertTrue(performance.probability_type.eq("raw").all())
                     self.assertFalse(any("calibrat" in name for name in performance.columns))

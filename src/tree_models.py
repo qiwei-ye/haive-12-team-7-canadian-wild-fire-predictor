@@ -21,7 +21,7 @@ from sklearn.preprocessing import OneHotEncoder
 from . import config
 from .baseline import (
     export_probabilities, load_model_partition, optimize_threshold,
-    partition_performance,
+    partition_performance, shap_training_positions,
 )
 from .data_merge import partition_dates
 
@@ -175,37 +175,35 @@ def _save_model(model, path):
 
 
 def export_tree_shap(pipeline, features, names, model_name, output_dir, metadata):
-    """Exact TreeSHAP on a seeded training sample, grouped to original variables.
-
-    Explain the fitted tree ensembles:
-    Random Forest uses probability units and XGBoost uses log odds.
-    """
+    """Interventional probability TreeSHAP on the common training sample/background."""
     import shap
     from matplotlib.figure import Figure
     from matplotlib.backends.backend_agg import FigureCanvasAgg
 
     if model_name not in ("randomforest", "xgboost"):
         raise ValueError("TreeSHAP supports the Random Forest and XGBoost base ensembles")
-    if config.TREE_SHAP_SAMPLE_ROWS < 1 or config.TREE_SHAP_CHUNK_ROWS < 1:
-        raise ValueError("TreeSHAP sample and chunk sizes must be positive")
-    sample = features.sample(n=min(len(features), config.TREE_SHAP_SAMPLE_ROWS),
-                             random_state=config.RANDOM_SEED).sort_index()
+    sample_positions, background_positions = shap_training_positions(len(features))
+    sample, background = features.iloc[sample_positions], features.iloc[background_positions]
     if sample.empty or sample.columns.tolist() != names:
         raise ValueError("TreeSHAP requires nonempty named training predictors in model order")
     preprocessing, estimator = pipeline.named_steps["preprocessing"], pipeline.named_steps["model"]
     groups = _feature_indices(preprocessing)
-    explainer = shap.TreeExplainer(estimator, feature_perturbation="tree_path_dependent", model_output="raw")
+    encoded_background = preprocessing.transform(background)
+    background_probability = float(estimator.predict_proba(encoded_background)[:, 1].mean())
+    explainer = shap.TreeExplainer(estimator, data=encoded_background,
+                                   feature_perturbation="interventional", model_output="probability")
     base_value = None
     total_abs, total, total_squared = (np.zeros(len(names)) for _ in range(3))
     minimum, maximum = np.full(len(names), np.inf), np.full(len(names), -np.inf)
     max_error = 0.
-    for start in range(0, len(sample), config.TREE_SHAP_CHUNK_ROWS):
-        encoded = preprocessing.transform(sample.iloc[start:start + config.TREE_SHAP_CHUNK_ROWS])
+    for start in range(0, len(sample), config.SHAP_CHUNK_ROWS):
+        encoded = preprocessing.transform(sample.iloc[start:start + config.SHAP_CHUNK_ROWS])
         values = explainer.shap_values(encoded, check_additivity=True)
-        # XGBoost's native TreeSHAP sets the fitted base value on first use.
         if base_value is None:
             base = np.asarray(explainer.expected_value).reshape(-1)
             base_value = float(base[1] if model_name == "randomforest" else base[0])
+            if not np.isclose(base_value, background_probability, rtol=1e-5, atol=1e-7):
+                raise ValueError("TreeSHAP base value differs from mean training-background probability")
         if isinstance(values, list):
             values = values[1]
         values = np.asarray(values)
@@ -214,20 +212,22 @@ def export_tree_shap(pipeline, features, names, model_name, output_dir, metadata
         if values.shape != encoded.shape or not np.isfinite(values).all():
             raise ValueError("Invalid TreeSHAP values for the encoded selected predictors")
         grouped = np.column_stack([values[:, groups[name]].sum(axis=1) for name in names])
-        expected = (estimator.predict_proba(encoded)[:, 1] if model_name == "randomforest"
-                    else estimator.predict(encoded, output_margin=True))
+        expected = estimator.predict_proba(encoded)[:, 1]
         reconstructed = base_value + grouped.sum(axis=1)
+        error = float(np.max(np.abs(reconstructed - expected)))
+        # Interventional TreeSHAP can leave small residuals; retain the existing
+        # export tolerance and record the observed error in the report.
         if not np.allclose(reconstructed, expected, rtol=1e-4, atol=1e-5):
-            raise ValueError("Grouped TreeSHAP contributions do not reconstruct the base model output")
-        max_error = max(max_error, float(np.max(np.abs(reconstructed - expected))))
+            raise ValueError(f"Grouped TreeSHAP contributions do not reconstruct model probabilities (max error {error:g})")
+        max_error = max(max_error, error)
         total_abs += np.abs(grouped).sum(axis=0)
         total += grouped.sum(axis=0)
         total_squared += np.square(grouped).sum(axis=0)
         minimum = np.minimum(minimum, grouped.min(axis=0))
         maximum = np.maximum(maximum, grouped.max(axis=0))
-        if start == 0 or (start + config.TREE_SHAP_CHUNK_ROWS) // 1000 != start // 1000:
+        if start == 0 or (start + config.SHAP_CHUNK_ROWS) // 1000 != start // 1000:
             LOGGER.info("%s TreeSHAP: %s/%s sampled training rows", model_name,
-                        min(start + config.TREE_SHAP_CHUNK_ROWS, len(sample)), len(sample))
+                        min(start + config.SHAP_CHUNK_ROWS, len(sample)), len(sample))
     mean_abs, mean_signed = total_abs / len(sample), total / len(sample)
     report = pd.DataFrame({
         "variable": names, "mean_abs_shap": mean_abs,
@@ -238,11 +238,13 @@ def export_tree_shap(pipeline, features, names, model_name, output_dir, metadata
         "encoded_columns": [len(groups[name]) for name in names],
     }).sort_values("mean_abs_shap", ascending=False, kind="stable").reset_index(drop=True)
     report.insert(0, "rank", np.arange(1, len(report) + 1))
-    units = "probability" if model_name == "randomforest" else "log_odds"
+    units = "probability"
     for name, value in {**metadata, "probability_type": "raw", "explainer": "TreeExplainer",
                         "shap_version": shap.__version__, "shap_units": units,
-                        "explained_output": "tree_ensemble",
-                        "feature_perturbation": "tree_path_dependent",
+                        "explained_output": "large_fire_probability",
+                        "feature_perturbation": "interventional",
+                        "background_partition": "training", "background_rows": len(background),
+                        "background_random_seed": config.RANDOM_SEED,
                         "explained_partition": "training", "available_training_rows": len(features),
                         "explained_rows": len(sample), "sample_random_seed": config.RANDOM_SEED,
                         "sampling": "Uniform without replacement from training only",
@@ -257,7 +259,7 @@ def export_tree_shap(pipeline, features, names, model_name, output_dir, metadata
     axis.set_yticks(positions, report.variable)
     axis.invert_yaxis()
     axis.set(xlabel=f"Mean absolute SHAP value ({units.replace('_', ' ')})",
-             title=f"{model_name}: base-ensemble feature importance\n{len(sample):,} sampled training cell-days")
+             title=f"{model_name}: probability feature importance\n{len(sample):,} sampled training cell-days; {len(background):,} background rows")
     axis.grid(axis="x", alpha=.2)
     axis.set_axisbelow(True)
     path = output_dir / f"{model_name}_shap.png"
