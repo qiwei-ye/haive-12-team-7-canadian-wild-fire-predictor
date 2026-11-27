@@ -2,7 +2,7 @@
 
 Fit explicitly: .venv/Scripts/python.exe -m src.randomforest --fit
 
-The 27 configured combinations use five shuffled stratified training folds and
+The 18 configured combinations use five shuffled stratified training folds and
 ROC-AUC scoring. Each tree draws 80% of the current fold's training rows with
 replacement. Nominal land cover is one-hot encoded inside each fold; max_features
 counts the resulting model input columns. No model runs on import or without --fit.

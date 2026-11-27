@@ -26,9 +26,9 @@ class TreeModelTests(unittest.TestCase):
                                        criterion="log_loss", random_state=config.RANDOM_SEED,
                                        n_jobs=config.TREE_MODEL_N_JOBS)
         self.assertEqual(config.RANDOM_FOREST_PARAM_GRID,
-                         {"max_depth": (5, 10, 15), "max_features": (2, 3, 4),
-                          "min_samples_leaf": (10, 50, 100)})
-        self.assertEqual(len(ParameterGrid(config.RANDOM_FOREST_PARAM_GRID)), 27)
+                         {"max_depth": (5, 10), "max_features": (2, 3, 4),
+                          "min_samples_leaf": (100, 250, 500)})
+        self.assertEqual(len(ParameterGrid(config.RANDOM_FOREST_PARAM_GRID)), 18)
         with patch.object(xgboost, "XGBClassifier") as factory:
             xgboost.build_estimator()
         factory.assert_called_once_with(**config.XGBOOST_PARAMETERS, random_state=config.RANDOM_SEED,
@@ -140,21 +140,29 @@ class TreeModelTests(unittest.TestCase):
                 side_effect=lambda path, partition: (frames[partition], y, coverage)))
             threshold = stack.enter_context(patch.object(tree_models, "optimize_threshold", return_value=threshold_info))
             stack.enter_context(patch.object(tree_models, "feature_importances", return_value=importance))
+            stack.enter_context(patch.object(tree_models, "export_tree_shap"))
+            stack.enter_context(patch.object(tree_models, "_save_model"))
             stack.enter_context(patch.object(tree_models, "_save_csv"))
             stack.enter_context(patch.object(tree_models, "_save_roc"))
-            stack.enter_context(patch.object(tree_models, "export_probabilities"))
-            _, _, performance = tree_models.run_tree_classifier("testmodel", fit, "inputs.nc", directory, "test")
+            exporter = stack.enter_context(patch.object(tree_models, "export_probabilities"))
+            fitted, _, performance = tree_models.run_tree_classifier("testmodel", fit, "inputs.nc", directory, "test")
             self.assertFalse(list(Path(directory).iterdir()))
         fit.assert_called_once()
         self.assertIs(fit.call_args.args[0], frames["training"])
         self.assertIs(fit.call_args.args[1], y)
+        self.assertIs(fitted, pipeline)
         self.assertEqual([call.args[1] for call in loader.call_args_list], ["training", "validation", "test"])
         threshold.assert_called_once()
         np.testing.assert_array_equal(threshold.call_args.args[0], y)
         np.testing.assert_array_equal(threshold.call_args.args[1], probabilities[:, 1])
+        for values in exporter.call_args.args[1].values():
+            np.testing.assert_array_equal(values, probabilities[:, 1])
         self.assertEqual(performance.partition.tolist(), ["training", "validation", "test"])
         self.assertEqual(performance.probability_threshold.tolist(), [.4, .4, .4])
         self.assertEqual(performance.evaluation.tolist(), ["in_sample", "held_out", "held_out"])
+        self.assertTrue(performance.probability_type.eq("raw").all())
+        self.assertFalse(any("calibrat" in name for name in performance.columns))
+        np.testing.assert_allclose(performance.brier_score, .025)
 
     def test_xgboost_stopping_is_disjoint_from_scoring_and_final_refit_uses_all_training(self):
         features = pd.DataFrame({

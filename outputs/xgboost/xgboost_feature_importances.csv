@@ -1,0 +1,11 @@
+variable,importance,encoded_columns,importance_type,model,fit_partition,random_seed,best_parameters
+landcover,0.3365812139818445,14,normalized_gain; summed_across_one_hot_columns,xgboost,training,42,"{""colsample_bytree"": 0.8, ""learning_rate"": 0.03, ""max_depth"": 6, ""min_child_weight"": 1, ""reg_lambda"": 10}"
+14_day_fire_size,0.26974090933799744,1,normalized_gain; summed_across_one_hot_columns,xgboost,training,42,"{""colsample_bytree"": 0.8, ""learning_rate"": 0.03, ""max_depth"": 6, ""min_child_weight"": 1, ""reg_lambda"": 10}"
+tas,0.2044430673122406,1,normalized_gain; summed_across_one_hot_columns,xgboost,training,42,"{""colsample_bytree"": 0.8, ""learning_rate"": 0.03, ""max_depth"": 6, ""min_child_weight"": 1, ""reg_lambda"": 10}"
+hurs,0.05066698044538498,1,normalized_gain; summed_across_one_hot_columns,xgboost,training,42,"{""colsample_bytree"": 0.8, ""learning_rate"": 0.03, ""max_depth"": 6, ""min_child_weight"": 1, ""reg_lambda"": 10}"
+2_year_14_day_fire_size,0.027460787445306778,1,normalized_gain; summed_across_one_hot_columns,xgboost,training,42,"{""colsample_bytree"": 0.8, ""learning_rate"": 0.03, ""max_depth"": 6, ""min_child_weight"": 1, ""reg_lambda"": 10}"
+30_day_pr,0.027345186099410057,1,normalized_gain; summed_across_one_hot_columns,xgboost,training,42,"{""colsample_bytree"": 0.8, ""learning_rate"": 0.03, ""max_depth"": 6, ""min_child_weight"": 1, ""reg_lambda"": 10}"
+MIN_ELEV,0.0237659253180027,1,normalized_gain; summed_across_one_hot_columns,xgboost,training,42,"{""colsample_bytree"": 0.8, ""learning_rate"": 0.03, ""max_depth"": 6, ""min_child_weight"": 1, ""reg_lambda"": 10}"
+MAX_ELEV,0.022371938452124596,1,normalized_gain; summed_across_one_hot_columns,xgboost,training,42,"{""colsample_bytree"": 0.8, ""learning_rate"": 0.03, ""max_depth"": 6, ""min_child_weight"": 1, ""reg_lambda"": 10}"
+pr,0.02054670825600624,1,normalized_gain; summed_across_one_hot_columns,xgboost,training,42,"{""colsample_bytree"": 0.8, ""learning_rate"": 0.03, ""max_depth"": 6, ""min_child_weight"": 1, ""reg_lambda"": 10}"
+sfcWind,0.017077205702662468,1,normalized_gain; summed_across_one_hot_columns,xgboost,training,42,"{""colsample_bytree"": 0.8, ""learning_rate"": 0.03, ""max_depth"": 6, ""min_child_weight"": 1, ""reg_lambda"": 10}"

@@ -1,4 +1,4 @@
-"""Pipeline tree-training dispatch and CLI checks; models are mocked throughout."""
+"""Baseline/challenger pipeline dispatch and CLI checks with mocked models."""
 
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
@@ -23,22 +23,24 @@ class TreePipelineTests(unittest.TestCase):
         self.inputs = self.root / config.CLEAN_MERGED_FILENAME
         self.inputs.touch()  # Dispatch tests never read the mocked NetCDF.
 
-    def test_train_defaults_to_both_models_in_order_with_configured_paths(self):
-        forest, boosting = Mock(), Mock()
+    def test_train_defaults_to_baseline_and_both_challengers_in_order(self):
+        baseline, forest, boosting = Mock(), Mock(), Mock()
         order = Mock()
+        order.attach_mock(baseline.run_classifier, "baseline")
         order.attach_mock(forest.run_classifier, "randomforest")
         order.attach_mock(boosting.run_classifier, "xgboost")
         with patch.object(config, "INPUT_DATA_DIR", self.root), \
-                patch.object(run_pipeline.importlib, "import_module", side_effect=[forest, boosting]) as loader:
+                patch.object(run_pipeline.importlib, "import_module", side_effect=[baseline, forest, boosting]) as loader:
             self.assertEqual(run_pipeline.main(["train"]), 0)
-        self.assertEqual(loader.call_args_list, [call("src.randomforest"), call("src.xgboost")])
+        self.assertEqual(loader.call_args_list, [call("src.baseline"), call("src.randomforest"), call("src.xgboost")])
         self.assertEqual(order.mock_calls, [
+            call.baseline(input_path=self.inputs, output_dir=config.BASELINE_OUTPUTS_DIR),
             call.randomforest(input_path=self.inputs, output_dir=config.RANDOM_FOREST_OUTPUTS_DIR),
             call.xgboost(input_path=self.inputs, output_dir=config.XGBOOST_OUTPUTS_DIR),
         ])
 
     def test_single_model_honours_input_and_parent_output_override(self):
-        for name in ("randomforest", "xgboost"):
+        for name in ("baseline", "randomforest", "xgboost"):
             with self.subTest(model=name), patch.object(run_pipeline.importlib, "import_module") as loader:
                 module = loader.return_value
                 output = self.root / "outputs"
@@ -56,12 +58,32 @@ class TreePipelineTests(unittest.TestCase):
         loader.assert_not_called()
         self.assertIn("src.variable_selection", " ".join(messages.output))
 
+    def test_challengers_only_skips_baseline_and_uses_parent_output_directory(self):
+        forest, boosting = Mock(), Mock()
+        output = self.root / "outputs"
+        with patch.object(run_pipeline.importlib, "import_module", side_effect=[forest, boosting]) as loader:
+            self.assertEqual(run_pipeline.main([
+                "train", "--model", "challengers", "--input", str(self.inputs), "--output-dir", str(output),
+            ]), 0)
+        self.assertEqual(loader.call_args_list, [call("src.randomforest"), call("src.xgboost")])
+        forest.run_classifier.assert_called_once_with(input_path=self.inputs, output_dir=output / "randomforest")
+        boosting.run_classifier.assert_called_once_with(input_path=self.inputs, output_dir=output / "xgboost")
+
+    def test_baseline_failure_stops_before_either_challenger(self):
+        baseline = Mock()
+        baseline.run_classifier.side_effect = ValueError("invalid WoE report")
+        with patch.object(run_pipeline.importlib, "import_module", return_value=baseline) as loader, \
+                self.assertLogs("run_pipeline", level="ERROR") as messages:
+            self.assertEqual(run_pipeline.main(["train", "--input", str(self.inputs)]), 1)
+        loader.assert_called_once_with("src.baseline")
+        self.assertIn("baseline training failed", " ".join(messages.output))
+
     def test_first_model_failure_stops_before_second_ensemble(self):
         forest = Mock()
         forest.run_classifier.side_effect = ValueError("invalid selected data")
         with patch.object(run_pipeline.importlib, "import_module", return_value=forest) as loader, \
                 self.assertLogs("run_pipeline", level="ERROR") as messages:
-            self.assertEqual(run_pipeline.main(["train", "--input", str(self.inputs)]), 1)
+            self.assertEqual(run_pipeline.main(["train", "--model", "challengers", "--input", str(self.inputs)]), 1)
         loader.assert_called_once_with("src.randomforest")
         self.assertIn("randomforest training failed", " ".join(messages.output))
 
@@ -70,7 +92,7 @@ class TreePipelineTests(unittest.TestCase):
         boosting.run_classifier.side_effect = OSError("output unavailable")
         with patch.object(run_pipeline.importlib, "import_module", side_effect=[forest, boosting]) as loader, \
                 self.assertLogs("run_pipeline", level="ERROR"):
-            self.assertEqual(run_pipeline.main(["train", "--input", str(self.inputs)]), 1)
+            self.assertEqual(run_pipeline.main(["train", "--model", "challengers", "--input", str(self.inputs)]), 1)
         self.assertEqual(loader.call_count, 2)
         forest.run_classifier.assert_called_once()
         boosting.run_classifier.assert_called_once()
@@ -110,7 +132,7 @@ class TreePipelineTests(unittest.TestCase):
             cwd=self.root, capture_output=True, text=True, timeout=30, check=False,
         )
         self.assertEqual(result.returncode, 0, msg=result.stderr)
-        for option in ("--model", "randomforest", "xgboost", "--input", "--output-dir"):
+        for option in ("--model", "baseline", "challengers", "randomforest", "xgboost", "--input", "--output-dir"):
             self.assertIn(option, result.stdout)
 
 

@@ -1,10 +1,12 @@
-"""Run data preprocessing, historical merging, and tree-ensemble training.
+"""Run data preprocessing, historical merging, and baseline/challenger training.
 
 Usage: .venv/Scripts/python.exe run_pipeline.py preprocess [--only climate|geological]
        .venv/Scripts/python.exe run_pipeline.py preprocess --only fire
        .venv/Scripts/python.exe run_pipeline.py merge
        .venv/Scripts/python.exe run_pipeline.py merge --netcdf-only
        .venv/Scripts/python.exe run_pipeline.py train
+       .venv/Scripts/python.exe run_pipeline.py train --model challengers
+       .venv/Scripts/python.exe run_pipeline.py train --model baseline
        .venv/Scripts/python.exe run_pipeline.py train --model randomforest
        .venv/Scripts/python.exe run_pipeline.py train --model xgboost
 
@@ -48,10 +50,11 @@ Zero targets mean no reported
 large fire, not verified absence; merge_summary.json documents coverage/exclusions.
 
 Train reads existing selected predictors from data/inputs/merged.nc. By default
-it runs Random Forest followed by XGBoost, using their configured training-only
-CV, cost threshold, and evaluation/export logic. --model selects one ensemble.
+it runs the WoE logistic baseline, Random Forest, and XGBoost.
+Validation/test remain held out. Cost thresholds use the fitted training probabilities.
+--model challengers selects both ensembles; each model can also run individually.
 Default outputs use the model directories in src/config.py; --output-dir selects
-a parent directory containing randomforest/ and xgboost/ subdirectories. Prepare
+a parent directory containing baseline/, randomforest/, and xgboost/. Prepare
 selected inputs with python -m src.variable_selection before training.
 """
 
@@ -77,9 +80,9 @@ def main(argv=None):
     merge.add_argument("--output-dir", type=Path, default=config.CLEAN_DATA_DIR)
     merge.add_argument("--boundary", type=Path, default=config.ECODISTRICTS_PATH)
     merge.add_argument("--netcdf-only", action="store_true", help="Combine existing daily CSVs into merged.nc only")
-    train = commands.add_parser("train", help="Fit and evaluate Random Forest and/or XGBoost on selected inputs")
-    train.add_argument("--model", choices=("all", "randomforest", "xgboost"), default="all",
-                       help="Default 'all' runs Random Forest then XGBoost sequentially")
+    train = commands.add_parser("train", help="Fit the baseline and tree challengers on selected inputs")
+    train.add_argument("--model", choices=("all", "baseline", "challengers", "randomforest", "xgboost"), default="all",
+                       help="Default 'all': baseline, Random Forest, XGBoost; 'challengers': both ensembles")
     train.add_argument("--input", type=Path, default=config.INPUT_DATA_DIR / config.CLEAN_MERGED_FILENAME,
                        help="Selected predictor NetCDF, including targets and temporal partitions")
     train.add_argument("--output-dir", type=Path,
@@ -97,16 +100,18 @@ def main(argv=None):
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     logger = logging.getLogger(__name__)
     if args.command == "train":
-        destinations = {"randomforest": config.RANDOM_FOREST_OUTPUTS_DIR,
+        destinations = {"baseline": config.BASELINE_OUTPUTS_DIR,
+                        "randomforest": config.RANDOM_FOREST_OUTPUTS_DIR,
                         "xgboost": config.XGBOOST_OUTPUTS_DIR}
-        names = list(destinations) if args.model == "all" else [args.model]
+        names = (list(destinations) if args.model == "all" else
+                 ["randomforest", "xgboost"] if args.model == "challengers" else [args.model])
         if args.output_dir is not None:
             destinations = {name: args.output_dir / name for name in names}
         for name in names:
             output = destinations[name]
             if any(output.resolve().is_relative_to(path.resolve()) for path in
                    (config.RAW_DATA_DIR, config.PROCESSED_DATA_DIR, config.CLEAN_DATA_DIR, config.INPUT_DATA_DIR)):
-                parser.error("Tree-model outputs must be separate from raw, processed, clean, and input data")
+                parser.error("Model outputs must be separate from raw, processed, clean, and input data")
         if not args.input.is_file():
             logger.error("Selected model input missing: %s; prepare inputs with python -m src.variable_selection", args.input)
             return 1

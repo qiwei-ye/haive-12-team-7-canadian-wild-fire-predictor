@@ -15,7 +15,7 @@ refit models after resolving any missing selected predictors:
 .venv/Scripts/python.exe run_pipeline.py merge
 .venv/Scripts/python.exe -m src.baseline
 .venv/Scripts/python.exe -m src.variable_selection
-.venv/Scripts/python.exe -m src.baseline --fit
+.venv/Scripts/python.exe run_pipeline.py train
 ```
 
 ## Predictor binning
@@ -204,20 +204,22 @@ The implementation follows scikit-learn's
 
 ## Random forest and XGBoost
 
-The pipeline runs both ensembles sequentially on the existing selected
-`data/inputs/merged.nc`:
+The pipeline runs the WoE logistic baseline, Random Forest, and
+XGBoost sequentially on the existing selected `data/inputs/merged.nc`:
 
 ```powershell
 .venv/Scripts/python.exe run_pipeline.py train
 ```
 
-Use `train --model randomforest` or `train --model xgboost` to run one ensemble.
+Use `train --model challengers` for both ensembles, or
+`train --model baseline`, `train --model randomforest`, or `train --model xgboost`
+for one model. The baseline uses the configured training-fitted `binning.csv`.
 `--input` selects an alternative selected-predictor NetCDF. `--output-dir` selects
-a parent output directory, with `randomforest/` and `xgboost/` subdirectories;
+a parent output directory, with `baseline/`, `randomforest/`, and `xgboost/` subdirectories;
 without that option, the model-specific configuration paths are used. Training
 uses the existing input partitions and model settings. Prepare missing inputs
 with `python -m src.variable_selection`. The command returns a nonzero exit code
-on failure and stops before starting the next ensemble.
+on failure and stops before starting the next model.
 
 The standalone module commands also remain available and require `--fit`.
 Importing a module, displaying pipeline help, or running a standalone module
@@ -240,9 +242,9 @@ coordinates, partition labels, and the target are never predictors.
 Random forest uses 300 trees, bootstrap sampling with replacement, a sample-draw
 fraction of 0.8, and `criterion="log_loss"`. Each CV tree draws from its own fold's
 training rows; the final forest draws from all training rows. The fraction counts
-draws, not unique rows. The full grid is `max_depth=(5, 10, 15)`,
-`max_features=(2, 3, 4)`, and `min_samples_leaf=(10, 50, 100)`: **27 candidates,
-135 CV fits, and one final full-training fit**. `max_features` counts columns after
+draws, not unique rows. The full grid is `max_depth=(5, 10)`,
+`max_features=(2, 3, 4)`, and `min_samples_leaf=(100, 250, 500)`: **18 candidates,
+90 CV fits, and one selection-stage full-training refit**. `max_features` counts columns after
 one-hot encoding. Original-variable importance sums the dummy-column importances.
 
 XGBoost uses `objective="binary:logistic"`, `eval_metric="logloss"`, at most 3,000
@@ -250,7 +252,11 @@ boosting rounds, early-stopping patience of 100 rounds, `subsample=0.8`, and
 `tree_method="hist"`. Its grid is `learning_rate=(0.03, 0.05, 0.10)`,
 `max_depth=(2, 4, 6)`, `min_child_weight=(1, 5, 10)`,
 `colsample_bytree=(0.6, 0.8, 1.0)`, and `reg_lambda=(1, 10, 50)`:
-**243 candidates and 1,215 CV fits**, followed by one full-training refit.
+**243 candidates and 1,215 CV fits**, followed by one selection-stage full-training refit.
+
+In the current XGBoost CV report, some non-selected configurations include fold
+scores recorded to eight decimal places for log loss and six for ROC-AUC. The
+selected configuration was verified at full precision before the final fit.
 
 Inside each outer CV training fold, XGBoost reserves the configured
 `VALIDATION_FRACTION` (20%) as a stratified early-stopping subset, with seed
@@ -277,13 +283,34 @@ the same configured seed for every candidate/fold; no additional seeds are drawn
 by our code. Random forest derives its per-tree seeds internally. Candidates/folds
 run sequentially; trees use `TREE_MODEL_N_JOBS` to avoid nested parallel searches.
 
-After the final training fit, its in-sample training probabilities determine the
+The fitted model's native in-sample training probabilities determine the
 minimum-cost flag threshold under the existing FP/TP/TN/FN costs. That single
 threshold is applied to training, validation, and test, with ROC threshold markers
 and the same metrics as the logistic baseline. Validation/test outcomes do not
 influence tuning, encoding, fitting, or threshold selection. Variable selection
 is fixed from full training before CV; these shuffled folds measure performance
 conditional on that selection, rather than forward-in-time performance.
+
+Performance metrics, ROC plots, threshold markers, and exported NetCDF
+probabilities use the native ensemble scores (`probability_type="raw"`).
+`log_loss` and `brier_score` measure probability accuracy; lower scores are better.
+Feature importances describe the fitted forest/XGBoost model, aggregated to
+original selected predictors.
+
+Each ensemble also exports exact, path-dependent TreeSHAP contributions on a
+uniform sample of up to `TREE_SHAP_SAMPLE_ROWS` (5,000) training cell-days, sampled
+without replacement with `RANDOM_SEED`. Computation uses bounded chunks controlled
+by `TREE_SHAP_CHUNK_ROWS`. One-hot land-cover contributions are summed per row
+before calculating the original variable's mean absolute SHAP importance.
+The base value plus grouped contributions is checked against the base model.
+The reports explain the fitted ensemble: Random Forest SHAP uses probability
+units; XGBoost SHAP uses log odds. CSV metadata records the sample, units,
+SHAP version, expected value, and reconstruction error; the plot ranks variables
+by mean absolute SHAP. SHAP magnitudes on different output scales are not directly
+comparable between models.
+
+The fitted estimator and its encoder are saved in `model.joblib` so
+predictions or exports can be reproduced without repeating the grid search.
 
 When run, each model writes the following files under its own output directory,
 using `randomforest_` or `xgboost_` as the filename prefix:
@@ -292,9 +319,12 @@ using `randomforest_` or `xgboost_` as the filename prefix:
 | --- | --- |
 | `cv_results.csv` | Candidate parameters, per-fold and mean/std ROC-AUC, rank, chosen candidate, and training coverage. XGBoost also records log loss, each fold's best round count, stopping settings, and the full-training refit round count. |
 | `feature_importances.csv` | Original selected-variable importances, aggregating one-hot columns; forest impurity decrease or XGBoost normalized gain. |
-| `performance.csv` | Training/validation/test confusion counts, ROC-AUC, log loss, precision/recall/specificity/F1/accuracy, threshold, costs, and model/CV metadata. |
+| `performance.csv` | Training/validation/test confusion counts, ROC-AUC, log loss, Brier score, precision/recall/specificity/F1/accuracy, threshold, costs, and model/CV metadata, using native ensemble probabilities. |
 | `performance.png` | Partition ROC curves with the training-selected threshold marked. |
-| `probabilities.nc` | Fitted cell-day probabilities and partition labels on the original input coordinates; training predictions are in-sample. |
+| `probabilities.nc` | Native ensemble cell-day probabilities and partition labels on the original input coordinates; training predictions are in-sample. |
+| `shap.csv` | Sampled training TreeSHAP summaries by original selected variable, with contribution statistics, importance shares, units, and sampling/model metadata. |
+| `shap.png` | Mean absolute TreeSHAP feature importance for the fitted ensemble. |
+| `model.joblib` | Fitted ensemble pipeline, including the final forest/XGBoost model and one-hot encoder. |
 
 Use `--input` and `--output-dir` to override the configured locations. All training
 settings are in `src/config.py`; source data and shared selection outputs remain

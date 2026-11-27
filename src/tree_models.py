@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 from sklearn.compose import ColumnTransformer
-from sklearn.metrics import log_loss
+from sklearn.metrics import brier_score_loss, log_loss
 from sklearn.model_selection import GridSearchCV, StratifiedKFold
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
@@ -124,6 +124,21 @@ def fit_tree_classifier(features, target, estimator, parameter_grid):
     return search.best_estimator_, pd.DataFrame(records)
 
 
+def _feature_indices(preprocessing):
+    """Map original selected variables to their encoded input column indices."""
+    groups = {}
+    for group, transformer, columns in preprocessing.transformers_:
+        if group == "remainder":
+            continue
+        section = preprocessing.output_indices_[group]
+        offset = section.start
+        for index, name in enumerate(columns):
+            count = 1 if group == "numerical" else len(transformer.categories_[index])
+            groups[name] = np.arange(offset, offset + count)
+            offset += count
+    return groups
+
+
 def feature_importances(pipeline, names, importance_type):
     """Sum one-hot importances back to the original selected predictor names."""
     preprocessing = pipeline.named_steps["preprocessing"]
@@ -131,24 +146,10 @@ def feature_importances(pipeline, names, importance_type):
     if (importance.shape != (len(preprocessing.get_feature_names_out()),)
             or not np.isfinite(importance).all() or (importance < 0).any()):
         raise ValueError("Model feature importances do not match its encoded predictor schema")
-    values, counts = {}, {}
-    for group, transformer, columns in preprocessing.transformers_:
-        if group == "remainder":
-            continue
-        selected = importance[preprocessing.output_indices_[group]]
-        if group == "numerical":
-            values.update(zip(columns, selected))
-            counts.update({name: 1 for name in columns})
-        elif group == "nominal":
-            offset = 0
-            for name, categories in zip(columns, transformer.categories_):
-                size = len(categories)
-                values[name] = selected[offset:offset + size].sum()
-                counts[name] = size
-                offset += size
+    groups = _feature_indices(preprocessing)
     return pd.DataFrame({
-        "variable": names, "importance": [values[name] for name in names],
-        "encoded_columns": [counts[name] for name in names],
+        "variable": names, "importance": [importance[groups[name]].sum() for name in names],
+        "encoded_columns": [len(groups[name]) for name in names],
         "importance_type": importance_type,
     }).sort_values("importance", ascending=False, kind="stable").reset_index(drop=True)
 
@@ -160,6 +161,115 @@ def _save_csv(frame, path):
         temporary.replace(path)
     finally:
         temporary.unlink(missing_ok=True)
+
+
+def _save_model(model, path):
+    import joblib
+
+    temporary = path.with_suffix(".partial.joblib")
+    try:
+        joblib.dump(model, temporary, compress=3)
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def export_tree_shap(pipeline, features, names, model_name, output_dir, metadata):
+    """Exact TreeSHAP on a seeded training sample, grouped to original variables.
+
+    Explain the fitted tree ensembles:
+    Random Forest uses probability units and XGBoost uses log odds.
+    """
+    import shap
+    from matplotlib.figure import Figure
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+    if model_name not in ("randomforest", "xgboost"):
+        raise ValueError("TreeSHAP supports the Random Forest and XGBoost base ensembles")
+    if config.TREE_SHAP_SAMPLE_ROWS < 1 or config.TREE_SHAP_CHUNK_ROWS < 1:
+        raise ValueError("TreeSHAP sample and chunk sizes must be positive")
+    sample = features.sample(n=min(len(features), config.TREE_SHAP_SAMPLE_ROWS),
+                             random_state=config.RANDOM_SEED).sort_index()
+    if sample.empty or sample.columns.tolist() != names:
+        raise ValueError("TreeSHAP requires nonempty named training predictors in model order")
+    preprocessing, estimator = pipeline.named_steps["preprocessing"], pipeline.named_steps["model"]
+    groups = _feature_indices(preprocessing)
+    explainer = shap.TreeExplainer(estimator, feature_perturbation="tree_path_dependent", model_output="raw")
+    base_value = None
+    total_abs, total, total_squared = (np.zeros(len(names)) for _ in range(3))
+    minimum, maximum = np.full(len(names), np.inf), np.full(len(names), -np.inf)
+    max_error = 0.
+    for start in range(0, len(sample), config.TREE_SHAP_CHUNK_ROWS):
+        encoded = preprocessing.transform(sample.iloc[start:start + config.TREE_SHAP_CHUNK_ROWS])
+        values = explainer.shap_values(encoded, check_additivity=True)
+        # XGBoost's native TreeSHAP sets the fitted base value on first use.
+        if base_value is None:
+            base = np.asarray(explainer.expected_value).reshape(-1)
+            base_value = float(base[1] if model_name == "randomforest" else base[0])
+        if isinstance(values, list):
+            values = values[1]
+        values = np.asarray(values)
+        if values.ndim == 3:
+            values = values[:, :, 1]
+        if values.shape != encoded.shape or not np.isfinite(values).all():
+            raise ValueError("Invalid TreeSHAP values for the encoded selected predictors")
+        grouped = np.column_stack([values[:, groups[name]].sum(axis=1) for name in names])
+        expected = (estimator.predict_proba(encoded)[:, 1] if model_name == "randomforest"
+                    else estimator.predict(encoded, output_margin=True))
+        reconstructed = base_value + grouped.sum(axis=1)
+        if not np.allclose(reconstructed, expected, rtol=1e-4, atol=1e-5):
+            raise ValueError("Grouped TreeSHAP contributions do not reconstruct the base model output")
+        max_error = max(max_error, float(np.max(np.abs(reconstructed - expected))))
+        total_abs += np.abs(grouped).sum(axis=0)
+        total += grouped.sum(axis=0)
+        total_squared += np.square(grouped).sum(axis=0)
+        minimum = np.minimum(minimum, grouped.min(axis=0))
+        maximum = np.maximum(maximum, grouped.max(axis=0))
+        if start == 0 or (start + config.TREE_SHAP_CHUNK_ROWS) // 1000 != start // 1000:
+            LOGGER.info("%s TreeSHAP: %s/%s sampled training rows", model_name,
+                        min(start + config.TREE_SHAP_CHUNK_ROWS, len(sample)), len(sample))
+    mean_abs, mean_signed = total_abs / len(sample), total / len(sample)
+    report = pd.DataFrame({
+        "variable": names, "mean_abs_shap": mean_abs,
+        "importance_share": mean_abs / mean_abs.sum() if mean_abs.sum() else np.zeros(len(names)),
+        "mean_shap": mean_signed,
+        "std_shap": np.sqrt(np.maximum(total_squared / len(sample) - mean_signed ** 2, 0)),
+        "min_shap": minimum, "max_shap": maximum,
+        "encoded_columns": [len(groups[name]) for name in names],
+    }).sort_values("mean_abs_shap", ascending=False, kind="stable").reset_index(drop=True)
+    report.insert(0, "rank", np.arange(1, len(report) + 1))
+    units = "probability" if model_name == "randomforest" else "log_odds"
+    for name, value in {**metadata, "probability_type": "raw", "explainer": "TreeExplainer",
+                        "shap_version": shap.__version__, "shap_units": units,
+                        "explained_output": "tree_ensemble",
+                        "feature_perturbation": "tree_path_dependent",
+                        "explained_partition": "training", "available_training_rows": len(features),
+                        "explained_rows": len(sample), "sample_random_seed": config.RANDOM_SEED,
+                        "sampling": "Uniform without replacement from training only",
+                        "base_value": base_value, "max_additivity_error": max_error}.items():
+        report[name] = value
+    _save_csv(report, output_dir / f"{model_name}_shap.csv")
+    figure = Figure(figsize=(9, 6.5), layout="constrained")
+    FigureCanvasAgg(figure)
+    axis = figure.subplots()
+    positions = np.arange(len(report))
+    axis.barh(positions, report.mean_abs_shap, color="#26758e")
+    axis.set_yticks(positions, report.variable)
+    axis.invert_yaxis()
+    axis.set(xlabel=f"Mean absolute SHAP value ({units.replace('_', ' ')})",
+             title=f"{model_name}: base-ensemble feature importance\n{len(sample):,} sampled training cell-days")
+    axis.grid(axis="x", alpha=.2)
+    axis.set_axisbelow(True)
+    path = output_dir / f"{model_name}_shap.png"
+    temporary = path.with_suffix(".partial.png")
+    try:
+        figure.savefig(temporary, dpi=160, format="png")
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+        figure.clear()
+    LOGGER.info("Saved %s TreeSHAP; maximum reconstruction error %.3g", model_name, max_error)
+    return report
 
 
 def _save_roc(performance, curves, threshold, model_name, output_path):
@@ -179,7 +289,7 @@ def _save_roc(performance, curves, threshold, model_name, output_path):
     axis.scatter([], [], s=65, color="black", label=f"Cost threshold = {threshold:.6g}")
     axis.plot([0, 1], [0, 1], "--", color="gray", linewidth=1, label="Chance")
     axis.set(xlim=(0, 1), ylim=(0, 1.01), xlabel="False positive rate", ylabel="True positive rate",
-             title=f"{model_name}: selected raw predictors\nDots: minimum-cost threshold selected on training predictions")
+             title=f"{model_name}: predicted probabilities\nDots: minimum-cost threshold selected on training predictions")
     axis.legend(loc="lower right")
     axis.grid(alpha=.2)
     temporary = output_path.with_suffix(".partial.png")
@@ -199,9 +309,15 @@ def run_tree_classifier(model_name, fit_function, input_path, output_dir, import
         raise ValueError("Model outputs must be separate from all source data directories")
     training, y_train, coverage = load_selected_partition(input_path, "training")
     names = training.columns.tolist()
+    output_dir.mkdir(parents=True, exist_ok=True)
     pipeline, cv = fit_function(training, y_train)
+    for name, value in {"fit_partition": "training", "random_seed": config.RANDOM_SEED,
+                        "cv_folds": config.BASELINE_CV_FOLDS, "probability_type": "raw",
+                        **{f"training_{name}": value for name, value in coverage.items()}}.items():
+        cv[name] = value
+    _save_csv(cv, output_dir / f"{model_name}_cv_results.csv")
+    _save_model(pipeline, output_dir / f"{model_name}_model.joblib")
     training_probabilities = pipeline.predict_proba(training)[:, 1]
-    del training
     threshold_info = optimize_threshold(y_train, training_probabilities)
     best = cv.loc[cv.selected].iloc[0]
     estimator = pipeline.named_steps["model"]
@@ -213,9 +329,11 @@ def run_tree_classifier(model_name, fit_function, input_path, output_dir, import
         "random_seed": config.RANDOM_SEED, "cv_folds": config.BASELINE_CV_FOLDS,
         "cv_mean_roc_auc": float(best.mean_roc_auc), "cv_std_roc_auc": float(best.std_roc_auc),
         "cv_selection_metric": best.get("selection_metric", "roc_auc"),
+        "cv_probability_type": "raw",
         "best_parameters": best.parameters,
         "model_parameters": json.dumps(estimator.get_params(), sort_keys=True, default=str),
         "cv_scope": "Shuffled stratified training rows; fixed full-training variable selection; encoding fit within folds",
+        "probability_type": "raw",
         **{f"training_{name}": value for name, value in coverage.items()},
         **threshold_info,
         **{f"cost_{name}": value for name, value in config.BASELINE_CONFUSION_COSTS.items()},
@@ -231,6 +349,8 @@ def run_tree_classifier(model_name, fit_function, input_path, output_dir, import
             "early_stopping_scope": "Within each outer fold's training rows; scoring fold and dated heldout partitions excluded",
             "refit_rounds_rule": "Median of selected candidate's best fold round counts, rounded up; full-training fit without early stopping",
         })
+    export_tree_shap(pipeline, training, names, model_name, output_dir, common)
+    del training
     performance, curves, probabilities_by_partition = [], {}, {}
     threshold = threshold_info["probability_threshold"]
     for partition in partition_dates():
@@ -244,6 +364,7 @@ def run_tree_classifier(model_name, fit_function, input_path, output_dir, import
             del frame
         metrics, curves[partition] = partition_performance(y, probabilities, partition, threshold)
         metrics["log_loss"] = log_loss(y, probabilities, labels=[0, 1])
+        metrics["brier_score"] = brier_score_loss(y, probabilities)
         metrics.update(common)
         metrics.update({"start": metadata["start"], "end": metadata["end"],
                         "evaluation": "in_sample" if partition == "training" else "held_out"})
@@ -255,10 +376,6 @@ def run_tree_classifier(model_name, fit_function, input_path, output_dir, import
     importance = feature_importances(pipeline, names, importance_type)
     for name in ("model", "fit_partition", "random_seed", "best_parameters"):
         importance[name] = common[name]
-    for name, value in {"fit_partition": "training", "random_seed": config.RANDOM_SEED,
-                        "cv_folds": config.BASELINE_CV_FOLDS,
-                        **{f"training_{name}": value for name, value in coverage.items()}}.items():
-        cv[name] = value
     output_dir.mkdir(parents=True, exist_ok=True)
     for frame, suffix in ((cv, "cv_results.csv"), (importance, "feature_importances.csv"),
                           (performance, "performance.csv")):
@@ -267,5 +384,5 @@ def run_tree_classifier(model_name, fit_function, input_path, output_dir, import
                          output_dir / f"{model_name}_probabilities.nc", common,
                          title=f"{model_name} fitted cell-day probabilities")
     _save_roc(performance, curves, threshold, model_name, output_dir / f"{model_name}_performance.png")
-    LOGGER.info("Saved %s CV, importances, performance, ROC, and probabilities under %s", model_name, output_dir)
+    LOGGER.info("Saved %s model, CV, importances, performance, probabilities, ROC, and SHAP under %s", model_name, output_dir)
     return pipeline, importance, performance

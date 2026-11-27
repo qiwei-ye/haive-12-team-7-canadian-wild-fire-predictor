@@ -203,6 +203,8 @@ BASELINE_SHAP_CHUNK_ROWS = 100_000
 # Raw selected-feature tree models share the baseline CV folds and decision costs.
 # Parallelise trees within a fit; grid-search candidates/folds run sequentially.
 TREE_MODEL_N_JOBS = -1
+TREE_SHAP_SAMPLE_ROWS = 5_000
+TREE_SHAP_CHUNK_ROWS = 128
 RANDOM_FOREST_PARAMETERS = {
     "n_estimators": 300,
     "bootstrap": True,
@@ -210,9 +212,9 @@ RANDOM_FOREST_PARAMETERS = {
     "criterion": "log_loss",
 }
 RANDOM_FOREST_PARAM_GRID = {
-    "max_depth": (5, 10, 15),
+    "max_depth": (5, 10),
     "max_features": (2, 3, 4),
-    "min_samples_leaf": (10, 50, 100),
+    "min_samples_leaf": (100, 250, 500),
 }
 # Boosting rounds are capped at 3,000, with training-only early stopping on log
 # loss. Each fold reserves VALIDATION_FRACTION of its training rows for stopping.

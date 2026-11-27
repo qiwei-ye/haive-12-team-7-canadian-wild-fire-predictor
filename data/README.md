@@ -172,3 +172,9 @@ additional imputation, or new split is performed. The summary records selection
 details and the NetCDF retains its spatial metadata and source storage types.
 The inputs NetCDF uses Git LFS, as does the cleaned NetCDF. Clean files remain
 unchanged; regenerating the clean data requires rerunning binning and selection.
+
+With those inputs prepared, `.venv/Scripts/python.exe run_pipeline.py train`
+runs the WoE logistic baseline and both tree challengers. Use
+`train --model challengers` for Random Forest and XGBoost together, or select
+`baseline`, `randomforest`, or `xgboost` individually. Both ensembles use their native predicted probabilities;
+validation/test remain held out. Model outputs are documented in [outputs/README.md](../outputs/README.md).
