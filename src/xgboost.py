@@ -2,7 +2,8 @@
 
 Fit explicitly: .venv/Scripts/python.exe -m src.xgboost --fit
 
-The configured 243 candidates use five shuffled stratified training-only folds.
+The configured 18 candidates use five shuffled stratified training-only folds.
+Learning rate and column sampling stay fixed at their configured values.
 Early stopping monitors log loss on a separate subset of each fold's training
 rows; the outer scoring fold and dated validation/test partitions are excluded.
 Mean outer-fold log loss selects the candidate; ROC-AUC is reported alongside it.

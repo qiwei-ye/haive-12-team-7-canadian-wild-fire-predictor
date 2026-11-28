@@ -212,11 +212,11 @@ RANDOM_FOREST_PARAMETERS = {
     "bootstrap": True,
     "max_samples": 0.8,
     "criterion": "log_loss",
+    "max_features": 3,
 }
 RANDOM_FOREST_PARAM_GRID = {
-    "max_depth": (5, 10),
-    "max_features": (2, 3, 4),
-    "min_samples_leaf": (100, 250, 500),
+    "max_depth": (5, 8, 10),
+    "min_samples_leaf": (250, 500, 1000),
 }
 # Boosting rounds are capped at 3,000, with training-only early stopping on log
 # loss. Each fold reserves VALIDATION_FRACTION of its training rows for stopping.
@@ -227,11 +227,11 @@ XGBOOST_PARAMETERS = {
     "early_stopping_rounds": 100,
     "subsample": 0.8,
     "tree_method": "hist",
+    "learning_rate": 0.03,
+    "colsample_bytree": 0.8,
 }
 XGBOOST_PARAM_GRID = {
-    "learning_rate": (0.03, 0.05, 0.10),
-    "max_depth": (2, 4, 6),
-    "min_child_weight": (1, 5, 10),
-    "colsample_bytree": (0.6, 0.8, 1.0),
-    "reg_lambda": (1, 10, 50),
+    "max_depth": (2, 3, 4),
+    "min_child_weight": (5, 10),
+    "reg_lambda": (10, 50, 100),
 }

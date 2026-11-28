@@ -2,7 +2,7 @@
 
 Fit explicitly: .venv/Scripts/python.exe -m src.randomforest --fit
 
-The 18 configured combinations use five shuffled stratified training folds and
+The 9 configured combinations use five shuffled stratified training folds and
 ROC-AUC scoring. Each tree draws 80% of the current fold's training rows with
 replacement. Nominal land cover is one-hot encoded inside each fold; max_features
 counts the resulting model input columns. No model runs on import or without --fit.
@@ -29,7 +29,7 @@ def build_estimator():
 
 
 def fit_random_forest(features, target):
-    """Choose the configured depth/features/leaf sizes using training folds only."""
+    """Choose depth/leaf size using training folds; max_features stays fixed."""
     return fit_tree_classifier(features, target, build_estimator(), config.RANDOM_FOREST_PARAM_GRID)
 
 

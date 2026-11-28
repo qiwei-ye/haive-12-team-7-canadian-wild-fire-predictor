@@ -23,12 +23,11 @@ class TreeModelTests(unittest.TestCase):
         with patch.object(randomforest, "RandomForestClassifier") as factory:
             randomforest.build_estimator()
         factory.assert_called_once_with(n_estimators=300, bootstrap=True, max_samples=.8,
-                                       criterion="log_loss", random_state=config.RANDOM_SEED,
+                                       criterion="log_loss", max_features=3, random_state=config.RANDOM_SEED,
                                        n_jobs=config.TREE_MODEL_N_JOBS)
         self.assertEqual(config.RANDOM_FOREST_PARAM_GRID,
-                         {"max_depth": (5, 10), "max_features": (2, 3, 4),
-                          "min_samples_leaf": (100, 250, 500)})
-        self.assertEqual(len(ParameterGrid(config.RANDOM_FOREST_PARAM_GRID)), 18)
+                         {"max_depth": (5, 8, 10), "min_samples_leaf": (250, 500, 1000)})
+        self.assertEqual(len(ParameterGrid(config.RANDOM_FOREST_PARAM_GRID)), 9)
         with patch.object(xgboost, "XGBClassifier") as factory:
             xgboost.build_estimator()
         factory.assert_called_once_with(**config.XGBOOST_PARAMETERS, random_state=config.RANDOM_SEED,
@@ -36,13 +35,13 @@ class TreeModelTests(unittest.TestCase):
         self.assertEqual(config.XGBOOST_PARAMETERS, {
             "objective": "binary:logistic", "eval_metric": "logloss", "n_estimators": 3_000,
             "early_stopping_rounds": 100, "subsample": .8, "tree_method": "hist",
+            "learning_rate": .03, "colsample_bytree": .8,
         })
         self.assertEqual(config.XGBOOST_PARAM_GRID, {
-            "learning_rate": (.03, .05, .10), "max_depth": (2, 4, 6),
-            "min_child_weight": (1, 5, 10), "colsample_bytree": (.6, .8, 1.),
-            "reg_lambda": (1, 10, 50),
+            "max_depth": (2, 3, 4), "min_child_weight": (5, 10),
+            "reg_lambda": (10, 50, 100),
         })
-        self.assertEqual(len(ParameterGrid(config.XGBOOST_PARAM_GRID)), 243)
+        self.assertEqual(len(ParameterGrid(config.XGBOOST_PARAM_GRID)), 18)
 
     def test_cli_without_fit_never_starts_models(self):
         for module in (randomforest, xgboost):

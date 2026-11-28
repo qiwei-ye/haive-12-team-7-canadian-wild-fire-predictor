@@ -246,21 +246,17 @@ coordinates, partition labels, and the target are never predictors.
 Random forest uses 300 trees, bootstrap sampling with replacement, a sample-draw
 fraction of 0.8, and `criterion="log_loss"`. Each CV tree draws from its own fold's
 training rows; the final forest draws from all training rows. The fraction counts
-draws, not unique rows. The full grid is `max_depth=(5, 10)`,
-`max_features=(2, 3, 4)`, and `min_samples_leaf=(100, 250, 500)`: **18 candidates,
-90 CV fits, and one selection-stage full-training refit**. `max_features` counts columns after
+draws, not unique rows. With `max_features=3` fixed, the full grid is
+`max_depth=(5, 8, 10)` and `min_samples_leaf=(250, 500, 1000)`: **9 candidates,
+45 CV fits, and one selection-stage full-training refit**. `max_features` counts columns after
 one-hot encoding. Original-variable importance sums the dummy-column importances.
 
 XGBoost uses `objective="binary:logistic"`, `eval_metric="logloss"`, at most 3,000
 boosting rounds, early-stopping patience of 100 rounds, `subsample=0.8`, and
-`tree_method="hist"`. Its grid is `learning_rate=(0.03, 0.05, 0.10)`,
-`max_depth=(2, 4, 6)`, `min_child_weight=(1, 5, 10)`,
-`colsample_bytree=(0.6, 0.8, 1.0)`, and `reg_lambda=(1, 10, 50)`:
-**243 candidates and 1,215 CV fits**, followed by one selection-stage full-training refit.
-
-In the current XGBoost CV report, some non-selected configurations include fold
-scores recorded to eight decimal places for log loss and six for ROC-AUC. The
-selected configuration was verified at full precision before the final fit.
+`tree_method="hist"`. With `learning_rate=0.03` and `colsample_bytree=0.8` fixed,
+its grid is `max_depth=(2, 3, 4)`, `min_child_weight=(5, 10)`,
+and `reg_lambda=(10, 50, 100)`: **18 candidates and 90 CV fits**,
+followed by one selection-stage full-training refit.
 
 Inside each outer CV training fold, XGBoost reserves the configured
 `VALIDATION_FRACTION` (20%) as a stratified early-stopping subset, with seed
