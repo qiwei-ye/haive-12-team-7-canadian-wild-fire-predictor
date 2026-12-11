@@ -16,6 +16,15 @@ from src import config
 
 
 class TreePipelineTests(unittest.TestCase):
+    def test_ciffc_randomforest_dispatch_uses_separate_source_and_outputs(self):
+        with patch.object(config, 'CIFFC_INPUT_DATA_DIR', self.root), \
+                patch.object(run_pipeline.importlib, 'import_module') as loader:
+            self.assertEqual(run_pipeline.main(['train', '--source', 'ciffc', '--model', 'randomforest']), 0)
+        loader.assert_called_once_with('src.randomforest')
+        loader.return_value.run_classifier.assert_called_once_with(
+            input_path=self.inputs, output_dir=config.CIFFC_RANDOM_FOREST_OUTPUTS_DIR,
+            source='ciffc', full_input_path=None)
+
     def test_ciffc_baseline_dispatch_uses_separate_source_and_outputs(self):
         with patch.object(config, 'CIFFC_INPUT_DATA_DIR', self.root), \
                 patch.object(run_pipeline.importlib, 'import_module') as loader:

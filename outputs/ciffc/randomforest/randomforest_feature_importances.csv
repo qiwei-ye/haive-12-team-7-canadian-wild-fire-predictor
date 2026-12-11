@@ -1,0 +1,9 @@
+variable,importance,encoded_columns,importance_type,model,fit_partition,random_seed,best_parameters
+tas,0.23226802882106828,1,mean_decrease_impurity; summed_across_one_hot_columns,randomforest,training,42,"{""max_depth"": 8, ""min_samples_leaf"": 50}"
+landcover,0.19332866046552116,14,mean_decrease_impurity; summed_across_one_hot_columns,randomforest,training,42,"{""max_depth"": 8, ""min_samples_leaf"": 50}"
+hurs,0.15518367421533402,1,mean_decrease_impurity; summed_across_one_hot_columns,randomforest,training,42,"{""max_depth"": 8, ""min_samples_leaf"": 50}"
+MIN_ELEV,0.11188746317562509,1,mean_decrease_impurity; summed_across_one_hot_columns,randomforest,training,42,"{""max_depth"": 8, ""min_samples_leaf"": 50}"
+MAX_ELEV,0.10978857642890777,1,mean_decrease_impurity; summed_across_one_hot_columns,randomforest,training,42,"{""max_depth"": 8, ""min_samples_leaf"": 50}"
+30_day_pr,0.09291129315496555,1,mean_decrease_impurity; summed_across_one_hot_columns,randomforest,training,42,"{""max_depth"": 8, ""min_samples_leaf"": 50}"
+sfcWind,0.05943267710379165,1,mean_decrease_impurity; summed_across_one_hot_columns,randomforest,training,42,"{""max_depth"": 8, ""min_samples_leaf"": 50}"
+pr,0.04519962663478666,1,mean_decrease_impurity; summed_across_one_hot_columns,randomforest,training,42,"{""max_depth"": 8, ""min_samples_leaf"": 50}"

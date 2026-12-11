@@ -27,6 +27,7 @@ CIFFC_OUTPUTS_DIR = PROJECT_ROOT / "outputs" / "ciffc"
 BASELINE_OUTPUTS_DIR = OUTPUTS_DIR / "baseline"
 CIFFC_BASELINE_OUTPUTS_DIR = CIFFC_OUTPUTS_DIR / "baseline"
 RANDOM_FOREST_OUTPUTS_DIR = OUTPUTS_DIR / "randomforest"
+CIFFC_RANDOM_FOREST_OUTPUTS_DIR = CIFFC_OUTPUTS_DIR / "randomforest"
 XGBOOST_OUTPUTS_DIR = OUTPUTS_DIR / "xgboost"
 
 RANDOM_SEED = 42
@@ -347,6 +348,10 @@ RANDOM_FOREST_PARAMETERS = {
 RANDOM_FOREST_PARAM_GRID = {
     "max_depth": (5, 8, 10),
     "min_samples_leaf": (250, 500, 1000),
+}
+CIFFC_RANDOM_FOREST_PARAM_GRID = {
+    "max_depth": (3, 5, 8),
+    "min_samples_leaf": (50, 100, 250),
 }
 # Boosting rounds are capped at 3,000, with training-only early stopping on log
 # loss. Each fold reserves VALIDATION_FRACTION of its training rows for stopping.

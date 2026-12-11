@@ -253,3 +253,8 @@ metrics, coefficients, the model WoE encoding, SHAP and annual incident plots.
 The full-grid file applies the same model without fitting additional rows;
 scores describe growth if a first-small fire is observed, rather than fire
 occurrence. See [outputs/ciffc/baseline/README.md](../outputs/ciffc/baseline/README.md).
+
+Use `train --source ciffc --model randomforest` to fit the raw selected-predictor
+Random Forest on the same first-small cohort. Its source-specific grid,
+probabilities for both sparse/full layouts, SHAP and status-date ranking plots
+are documented in [outputs/ciffc/randomforest/README.md](../outputs/ciffc/randomforest/README.md).

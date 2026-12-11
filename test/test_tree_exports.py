@@ -22,6 +22,88 @@ from src import config, randomforest, tree_models, xgboost
 
 
 class TreeExportTests(unittest.TestCase):
+    def test_rf_shap_preserves_split_between_adjacent_float32_values(self):
+        from sklearn.ensemble import RandomForestClassifier
+        left = np.nextafter(np.float32(490.), np.float32(-np.inf))
+        features = pd.DataFrame({'MAX_ELEV': np.array([left, 490.], dtype=np.float32)})
+        preprocessing = tree_models.build_preprocessor(features.columns)
+        forest = RandomForestClassifier(n_estimators=1, bootstrap=False, max_depth=1,
+                                        random_state=config.RANDOM_SEED).fit(preprocessing.fit_transform(features), [0, 1])
+        pipeline = Pipeline([('preprocessing', preprocessing), ('model', forest)])
+        thresholds = forest.estimators_[0].tree_.threshold.copy()
+        self.assertEqual(np.float32(thresholds[0]), np.float32(490.))
+        with TemporaryDirectory() as directory, patch.object(config, 'SHAP_SAMPLE_ROWS', 2), \
+                patch.object(config, 'SHAP_BACKGROUND_ROWS', 2):
+            report = tree_models.export_tree_shap(pipeline, features, ['MAX_ELEV'], 'randomforest', Path(directory), {})
+        np.testing.assert_array_equal(forest.estimators_[0].tree_.threshold, thresholds)
+        self.assertAlmostEqual(report.mean_abs_shap.iloc[0], .5)
+        self.assertLess(report.max_additivity_error.max(), 1e-7)
+
+    def test_ciffc_rf_fits_only_small_cohort_and_exports_matching_sparse_and_full_scores(self):
+        from src import baseline_ciffc
+        from src.preprocessing import cell_ids
+        dates = pd.date_range('2020-09-01', periods=7)
+        labels = np.array(['training'] * 4 + ['validation'] + ['test'] * 2)
+        lat = np.full(20, 50.5)
+        lon = np.arange(20) - 110.5
+        cells = cell_ids(lat, lon)
+        rng = np.random.RandomState(config.RANDOM_SEED)
+        values = rng.normal(size=(7, 20)).astype(np.float32)
+        categories = np.tile([1, 2], (7, 10)).astype(np.float32)
+        categories[4:, -1] = 99  # Heldout-only category must not enter fitted encoding.
+        day = np.repeat(np.arange(7), 12)
+        column = np.tile(np.r_[np.arange(11), 19], 7)
+        y = np.tile([0, 1], len(day) // 2)
+        names = ['tas', 'landcover']
+        cohort = xr.Dataset(
+            {'tas': ('observation', values[day, column]), 'landcover': ('observation', categories[day, column]),
+             'became_large': ('observation', y), 'partition': ('observation', labels[day])},
+            coords={'observation': np.arange(len(day)), 'time': ('observation', dates[day]),
+                    'cell': ('observation', cells[column]), 'lat': ('observation', lat[column]),
+                    'lon': ('observation', lon[column])},
+            attrs={'crs': config.TARGET_CRS, 'selected_predictors': json.dumps(names)})
+        grid = xr.Dataset({'tas': (('time', 'cell'), values), 'landcover': (('time', 'cell'), categories),
+                           'partition': ('time', labels)},
+                          coords={'time': dates, 'cell': cells, 'lat': ('cell', lat), 'lon': ('cell', lon)},
+                          attrs={'crs': config.TARGET_CRS})
+        windows = {'training_validation': ('2020-09-01', '2020-09-05'), 'testing': ('2020-09-06', '2020-09-07')}
+        with TemporaryDirectory() as directory, ExitStack() as stack:
+            root = Path(directory)
+            source, full_source, output = root / 'cohort.nc', root / 'grid.nc', root / 'outputs'
+            cohort.to_netcdf(source)
+            grid.to_netcdf(full_source)
+            stack.enter_context(patch.object(config, 'TIME_WINDOWS', windows))
+            stack.enter_context(patch.object(config, 'RANDOM_FOREST_PARAMETERS', {**config.RANDOM_FOREST_PARAMETERS, 'n_estimators': 5}))
+            stack.enter_context(patch.object(config, 'CIFFC_RANDOM_FOREST_PARAM_GRID', {'max_depth': (3,), 'min_samples_leaf': (2,)}))
+            stack.enter_context(patch.object(config, 'TREE_MODEL_N_JOBS', 1))
+            stack.enter_context(patch.object(config, 'SHAP_SAMPLE_ROWS', 20))
+            stack.enter_context(patch.object(config, 'SHAP_BACKGROUND_ROWS', 10))
+            stack.enter_context(patch('src.baseline.transform_woe', side_effect=AssertionError('Trees must use raw predictors')))
+            plots = stack.enter_context(patch.object(baseline_ciffc, 'export_ranking_plots'))
+            fit = stack.enter_context(patch.object(randomforest, 'fit_random_forest', wraps=randomforest.fit_random_forest))
+            model, _, performance = randomforest.run_classifier(source, output, source='ciffc', full_input_path=full_source)
+            self.assertEqual(len(fit.call_args.args[0]), 48)
+            np.testing.assert_array_equal(fit.call_args.args[1], y[:48])
+            self.assertEqual(fit.call_args.kwargs, {'source': 'ciffc'})
+            self.assertTrue(performance.target.eq('became_large').all())
+            self.assertEqual(performance.rows.tolist(), [48, 12, 24])
+            self.assertEqual(plots.call_args.kwargs, {'model_name': 'randomforest'})
+            encoded_categories = model.named_steps['preprocessing'].named_transformers_['nominal'].categories_[0]
+            np.testing.assert_array_equal(encoded_categories, [1, 2])
+            with xr.open_dataset(output / 'randomforest_probabilities.nc') as sparse, \
+                    xr.open_dataset(output / 'randomforest_probabilities_full.nc') as full:
+                self.assertEqual(set(sparse.data_vars), {'became_large_probability', 'partition'})
+                self.assertEqual(sparse.became_large_probability.dims, ('observation',))
+                self.assertEqual(full.became_large_probability.dims, ('time', 'cell'))
+                np.testing.assert_array_equal(sparse.became_large_probability, full.became_large_probability.values[day, column])
+            shap_report = pd.read_csv(output / 'randomforest_shap.csv')
+            self.assertTrue(shap_report.explained_output.eq('became_large_probability').all())
+            self.assertTrue(shap_report.shap_units.eq('probability').all())
+            loaded = joblib.load(output / 'randomforest_model.joblib')
+            frame, _, _ = tree_models.load_selected_partition(source, 'test', source_name='ciffc')
+            np.testing.assert_array_equal(loaded.predict_proba(frame), model.predict_proba(frame))
+            self.assertFalse(list(root.rglob('*.partial.*')))
+
     def test_shap_sums_dummy_contributions_before_taking_absolute_importance(self):
         features = pd.DataFrame({"landcover": [1, 2, 1, 2], "tas": [1., 2., 3., 4.]})
         preprocessing = tree_models.build_preprocessor(features.columns)

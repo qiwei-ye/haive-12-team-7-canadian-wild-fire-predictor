@@ -13,6 +13,7 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 from sklearn.compose import ColumnTransformer
+from sklearn.ensemble import RandomForestClassifier
 from sklearn.model_selection import GridSearchCV, StratifiedKFold
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
@@ -28,14 +29,14 @@ from .data_merge import partition_dates
 LOGGER = logging.getLogger(__name__)
 
 
-def load_selected_partition(input_path, partition):
+def load_selected_partition(input_path, partition, source_name="cwfis"):
     """Require selection metadata, and keep dates/coordinates/target out of X."""
-    target = config.FIRE_OUTPUT_COLUMNS[-1]
+    target = config.FIRE_EVENT_COLUMNS[-1] if source_name == 'ciffc' else config.FIRE_OUTPUT_COLUMNS[-1]
     with xr.open_dataset(input_path) as source:
         try:
             selected = json.loads(source.attrs["selected_predictors"])
         except (KeyError, TypeError, ValueError) as error:
-            raise ValueError("Use selected data/inputs/cwfis/merged.nc with selected_predictors metadata") from error
+            raise ValueError("Use selected data/inputs/<source>/merged.nc with selected_predictors metadata") from error
         if (not isinstance(selected, list) or not selected
                 or any(not isinstance(name, str) for name in selected)
                 or len(set(selected)) != len(selected)
@@ -43,7 +44,7 @@ def load_selected_partition(input_path, partition):
             raise ValueError("Model input schema must contain exactly the selected predictors, target, and partition")
         if {target, "partition", "date", "time", "cell", "lat", "lon"}.intersection(selected):
             raise ValueError("Targets and identifiers cannot be selected predictors")
-    frame, y, coverage = load_model_partition(input_path, partition)
+    frame, y, coverage = load_model_partition(input_path, partition, source=source_name)
     if set(frame.columns) != set(selected):
         raise ValueError("Selected predictor metadata differs from the model input fields")
     if not np.isfinite(frame.to_numpy(dtype=float)).all():
@@ -191,6 +192,17 @@ def export_tree_shap(pipeline, features, names, model_name, output_dir, metadata
     background_probability = float(estimator.predict_proba(encoded_background)[:, 1].mean())
     explainer = shap.TreeExplainer(estimator, data=encoded_background,
                                    feature_perturbation="interventional", model_output="probability")
+    if model_name == 'randomforest' and isinstance(estimator, RandomForestClassifier):
+        # Independent TreeSHAP stores split thresholds in float32 (SHAP 0.51).
+        # sklearn compares float32 inputs against float64 thresholds. Rounding a
+        # threshold upward can move an input into the wrong child. The largest
+        # float32 value <= each threshold preserves every original comparison on
+        # float32 inputs. Change only SHAP's copy, never the fitted forest.
+        thresholds = explainer.model.thresholds
+        safe = thresholds.astype(np.float32)
+        rounded_up = safe.astype(np.float64) > thresholds
+        safe[rounded_up] = np.nextafter(safe[rounded_up], np.float32(-np.inf))
+        thresholds[:] = safe.astype(np.float64)
     base_value = None
     total_abs, total, total_squared = (np.zeros(len(names)) for _ in range(3))
     minimum, maximum = np.full(len(names), np.inf), np.full(len(names), -np.inf)
@@ -240,7 +252,8 @@ def export_tree_shap(pipeline, features, names, model_name, output_dir, metadata
     units = "probability"
     for name, value in {**metadata, "probability_type": "raw", "explainer": "TreeExplainer",
                         "shap_version": shap.__version__, "shap_units": units,
-                        "explained_output": "large_fire_probability",
+                        "explained_output": ('became_large_probability' if metadata.get('target') == config.FIRE_EVENT_COLUMNS[-1]
+                                             else "large_fire_probability"),
                         "feature_perturbation": "interventional",
                         "background_partition": "training", "background_rows": len(background),
                         "background_random_seed": config.RANDOM_SEED,
@@ -273,13 +286,15 @@ def export_tree_shap(pipeline, features, names, model_name, output_dir, metadata
     return report
 
 
-def run_tree_classifier(model_name, fit_function, input_path, output_dir, importance_type):
+def run_tree_classifier(model_name, fit_function, input_path, output_dir, importance_type,
+                        source_name="cwfis", full_input_path=None):
     """Fit training only, evaluate probabilities, and export heldout results."""
     input_path, output_dir = Path(input_path), Path(output_dir)
     if any(output_dir.resolve().is_relative_to(path.resolve()) for path in
-           (config.RAW_DATA_DIR, config.PROCESSED_DATA_DIR, config.CLEAN_DATA_DIR, config.INPUT_DATA_DIR)):
+           (config.RAW_DATA_DIR, config.PROCESSED_DATA_DIR, config.DATA_DIR / 'clean', config.DATA_DIR / 'inputs')):
         raise ValueError("Model outputs must be separate from all source data directories")
-    training, y_train, coverage = load_selected_partition(input_path, "training")
+    loader_options = {'source_name': source_name} if source_name != 'cwfis' else {}
+    training, y_train, coverage = load_selected_partition(input_path, "training", **loader_options)
     names = training.columns.tolist()
     output_dir.mkdir(parents=True, exist_ok=True)
     pipeline, cv = fit_function(training, y_train)
@@ -296,7 +311,8 @@ def run_tree_classifier(model_name, fit_function, input_path, output_dir, import
         "model": model_name, "fit_partition": "training",
         "encoding": "raw_numerical; training_fitted_one_hot_nominal",
         "selected_predictors": json.dumps(names),
-        "target": config.FIRE_OUTPUT_COLUMNS[-1],
+        "source": source_name,
+        "target": config.FIRE_EVENT_COLUMNS[-1] if source_name == 'ciffc' else config.FIRE_OUTPUT_COLUMNS[-1],
         "random_seed": config.RANDOM_SEED, "cv_folds": config.BASELINE_CV_FOLDS,
         "cv_mean_roc_auc": float(best.mean_roc_auc), "cv_std_roc_auc": float(best.std_roc_auc),
         "cv_selection_metric": best.get("selection_metric", "roc_auc"),
@@ -325,7 +341,7 @@ def run_tree_classifier(model_name, fit_function, input_path, output_dir, import
         if partition == "training":
             y, metadata, probabilities = y_train, coverage, training_probabilities
         else:
-            frame, y, metadata = load_selected_partition(input_path, partition)
+            frame, y, metadata = load_selected_partition(input_path, partition, **loader_options)
             if frame.columns.tolist() != names:
                 raise ValueError(f"Selected predictor order differs in {partition}")
             probabilities = pipeline.predict_proba(frame)[:, 1]
@@ -348,7 +364,13 @@ def run_tree_classifier(model_name, fit_function, input_path, output_dir, import
         _save_csv(frame, output_dir / f"{model_name}_{suffix}")
     export_probabilities(input_path, probabilities_by_partition,
                          output_dir / f"{model_name}_probabilities.nc", common,
-                         title=f"{model_name} fitted cell-day probabilities", model_name=model_name)
+                         title=f"{model_name} fitted cell-day probabilities", model_name=model_name,
+                         source_name=source_name, ranking=(source_name == 'cwfis'))
+    if source_name == 'ciffc':
+        from .baseline_ciffc import export_full_grid, export_ranking_plots
+        full_path = export_full_grid(pipeline, names, None, input_path, output_dir, common,
+                                     full_input_path, model_name=model_name)
+        export_ranking_plots(full_path, input_path, output_dir, model_name=model_name)
     _save_roc(performance, curves, f"{model_name}: predicted probabilities", output_dir / f"{model_name}_performance.png")
     LOGGER.info("Saved %s model, CV, importances, performance, probabilities, ROC, and SHAP under %s", model_name, output_dir)
     return pipeline, importance, performance

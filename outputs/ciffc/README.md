@@ -35,14 +35,18 @@ cleaned sparse CSV and observation-based NetCDF layout. No WoE transformation,
 additional imputation, target modification or row filtering is performed here.
 `--source` defaults to CWFIS when omitted; these two commands prepare predictors.
 
-Fit the conditional-growth baseline with:
+Fit the conditional-growth baseline or raw-input Random Forest with:
 
 ```powershell
 .venv/Scripts/python.exe run_pipeline.py train --source ciffc --model baseline
+.venv/Scripts/python.exe run_pipeline.py train --source ciffc --model randomforest
 ```
 
 The equivalent model command is `python -m src.baseline --fit --source ciffc`.
 Model outputs and their definitions are documented in [baseline/README.md](baseline/README.md).
-The CIFFC fit uses configured 0.5 smoothing counts per class within each fixed
+Random Forest outputs are documented in [randomforest/README.md](randomforest/README.md).
+It uses selected raw predictors with training-fitted one-hot land cover, without
+reading the binning/WoE reports. Its source-specific search settings are in config.
+The CIFFC baseline fit uses configured 0.5 smoothing counts per class within each fixed
 training bin to obtain finite model WoE. The empirical WoE and IV in this folder
 remain unchanged; exact model encoding is saved separately in `baseline/baseline_woe.csv`.

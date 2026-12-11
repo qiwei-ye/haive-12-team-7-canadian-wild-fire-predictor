@@ -28,6 +28,8 @@ class TreeModelTests(unittest.TestCase):
         self.assertEqual(config.RANDOM_FOREST_PARAM_GRID,
                          {"max_depth": (5, 8, 10), "min_samples_leaf": (250, 500, 1000)})
         self.assertEqual(len(ParameterGrid(config.RANDOM_FOREST_PARAM_GRID)), 9)
+        self.assertEqual(config.CIFFC_RANDOM_FOREST_PARAM_GRID,
+                         {'max_depth': (3, 5, 8), 'min_samples_leaf': (50, 100, 250)})
         with patch.object(xgboost, "XGBClassifier") as factory:
             xgboost.build_estimator()
         factory.assert_called_once_with(**config.XGBOOST_PARAMETERS, random_state=config.RANDOM_SEED,

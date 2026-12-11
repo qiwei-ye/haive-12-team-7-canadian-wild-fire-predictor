@@ -1,6 +1,6 @@
-"""Full-grid scoring and incident ranking for the conditional CIFFC baseline.
+"""Full-grid scoring and incident ranking for conditional CIFFC models.
 
-The model is fitted only to first-small cell-days by src.baseline. Full-grid
+Models are fitted only to first-small cell-days by their training modules. Full-grid
 probabilities apply that same frozen model to hypothetical first-small cell-days;
 they are not unconditional probabilities of a fire occurring.
 """
@@ -24,8 +24,9 @@ LOGGER = logging.getLogger(__name__)
 PROBABILITY = 'became_large_probability'
 
 
-def export_full_grid(model, names, bins, cohort_path, output_dir, metadata, full_input_path=None):
-    """Score the complete historical grid with the cohort-fitted model and WoE."""
+def export_full_grid(model, names, bins, cohort_path, output_dir, metadata, full_input_path=None,
+                     model_name='baseline'):
+    """Score the full grid; use fixed WoE bins or a raw-input tree pipeline."""
     from .baseline import transform_woe
 
     predictor_path = (Path(full_input_path) if full_input_path is not None else
@@ -70,11 +71,11 @@ def export_full_grid(model, names, bins, cohort_path, output_dir, metadata, full
                     time_indices[matching] - start, cell_indices[matching]]
                 if not np.array_equal(actual, cohort_values[name][matching], equal_nan=True):
                     raise ValueError(f'Full-grid and cohort predictor values differ: {name}')
-            encoded = transform_woe(frame, bins)
+            encoded = transform_woe(frame, bins) if bins is not None else frame.astype(np.float32)
             with threadpool_limits(limits=1):
                 values[start:stop] = model.predict_proba(encoded)[:, 1].reshape(stop - start, grid.sizes['cell'])
             if start == 0 or stop == grid.sizes['time'] or stop % (config.PROCESSING_TIME_CHUNK * 10) == 0:
-                LOGGER.info('CIFFC full-grid scoring: %s/%s dates', stop, grid.sizes['time'])
+                LOGGER.info('CIFFC %s full-grid scoring: %s/%s dates', model_name, stop, grid.sizes['time'])
         if not np.isfinite(values).all() or ((values < 0) | (values > 1)).any():
             raise ValueError('Full-grid probabilities must be finite and in [0, 1]')
         attributes = {name: grid.attrs[name] for name in
@@ -86,15 +87,16 @@ def export_full_grid(model, names, bins, cohort_path, output_dir, metadata, full
              'partition': ('time', grid.partition.values, dict(grid.partition.attrs))},
             coords={name: grid.coords[name].load().copy(deep=True) for name in ('time', 'cell', 'lat', 'lon')},
             attrs={**attributes, **metadata,
-                   'title': 'CIFFC conditional-growth baseline applied to the full historical grid',
+                   'title': f'CIFFC conditional-growth {model_name} applied to the full historical grid',
                    'probability_definition': 'P(became_large=1 | a first-small fire cell-day, selected predictors); '
                        'not the probability of a fire occurring or becoming large on this date',
                    'fitting_population': 'Eligible CIFFC first-small cell-days in the training partition only',
-                   'full_grid_fitting': 'No additional fit; same model, coefficients and training WoE as the cohort export',
+                   'full_grid_fitting': 'No additional fit; same training-fitted model and predictor encoding as the cohort export',
                    'predictor_source': str(predictor_path.resolve()),
                    'training_predictions': 'In-sample only for eligible training-cohort cell-days; other cells are extrapolations',
                    'heldout_predictions': 'Same training-fitted model; outcome metrics evaluated only on the first-small cohort'})
-    path = output_dir / config.BASELINE_FULL_PROBABILITIES_FILENAME
+    filename = config.BASELINE_FULL_PROBABILITIES_FILENAME if model_name == 'baseline' else f'{model_name}_probabilities_full.nc'
+    path = output_dir / filename
     output_dir.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix('.partial.nc')
     try:
@@ -190,7 +192,8 @@ def ranking_events(full_probability_path, cohort_path, fire_path=None, boundary_
     return events.reset_index(drop=True), summary
 
 
-def export_ranking_plots(full_probability_path, cohort_path, output_dir, fire_path=None, boundary_path=None, raw_path=None):
+def export_ranking_plots(full_probability_path, cohort_path, output_dir, fire_path=None, boundary_path=None, raw_path=None,
+                         model_name='baseline'):
     """Plot full-grid daily maximum, median, 75th percentile and first-status growth markers."""
     from matplotlib import dates as mdates
     from matplotlib.figure import Figure
@@ -198,6 +201,8 @@ def export_ranking_plots(full_probability_path, cohort_path, output_dir, fire_pa
     from matplotlib.ticker import FuncFormatter, LogLocator, NullFormatter
 
     output_dir = Path(output_dir)
+    if not model_name or Path(model_name).name != model_name:
+        raise ValueError('Ranking model names must be single filename components')
     if any(output_dir.resolve().is_relative_to(path.resolve()) for path in
            (config.RAW_DATA_DIR, config.PROCESSED_DATA_DIR, config.DATA_DIR / 'clean', config.DATA_DIR / 'inputs')):
         raise ValueError('Ranking plots must be separate from source data')
@@ -241,7 +246,7 @@ def export_ranking_plots(full_probability_path, cohort_path, output_dir, fire_pa
                      label=f'Small fires that grew large (first status date); n={len(current):,}')
         axis.set(xlim=(start, end), xlabel='First-small status date',
                  ylabel='Conditional growth probability (log scale)',
-                 title=f'CIFFC baseline: {start:%Y-%m-%d} to {end:%Y-%m-%d}')
+                 title=f'CIFFC {model_name}: {start:%Y-%m-%d} to {end:%Y-%m-%d}')
         axis.set_yscale('log', nonpositive='mask')
         axis.set_ylim(lower, 1.)
         axis.yaxis.set_major_locator(LogLocator(base=10, numticks=12))
@@ -257,7 +262,7 @@ def export_ranking_plots(full_probability_path, cohort_path, output_dir, fire_pa
             'Dots use status_date of the first-known-small version and that day/cell score; no report/archive-date fallback.\n'
             'Growth can be recorded in a later season or beyond the export cutoff; model fitting retains its original archive-date cohort.',
             fontsize=8)
-        path = output_dir / f'baseline_ranking_{year}_{year + 1}.png'
+        path = output_dir / f'{model_name}_ranking_{year}_{year + 1}.png'
         temporary = path.with_suffix('.partial.png')
         try:
             figure.savefig(temporary, dpi=160, format='png')
@@ -266,5 +271,5 @@ def export_ranking_plots(full_probability_path, cohort_path, output_dir, fire_pa
             temporary.unlink(missing_ok=True)
             figure.clear()
         outputs.append(path)
-    LOGGER.info('Saved %s CIFFC ranking plots; %s unique incident markers', len(outputs), summary['unique_incident_markers'])
+    LOGGER.info('Saved %s CIFFC %s ranking plots; %s unique incident markers', len(outputs), model_name, summary['unique_incident_markers'])
     return outputs
