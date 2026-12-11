@@ -13,15 +13,14 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 from sklearn.compose import ColumnTransformer
-from sklearn.metrics import brier_score_loss, log_loss
 from sklearn.model_selection import GridSearchCV, StratifiedKFold
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
 
 from . import config
 from .baseline import (
-    export_probabilities, load_model_partition, optimize_threshold,
-    partition_performance, shap_training_positions,
+    export_probabilities, load_model_partition,
+    partition_performance, save_roc as _save_roc, shap_training_positions,
 )
 from .data_merge import partition_dates
 
@@ -36,7 +35,7 @@ def load_selected_partition(input_path, partition):
         try:
             selected = json.loads(source.attrs["selected_predictors"])
         except (KeyError, TypeError, ValueError) as error:
-            raise ValueError("Use selected data/inputs/merged.nc with selected_predictors metadata") from error
+            raise ValueError("Use selected data/inputs/cwfis/merged.nc with selected_predictors metadata") from error
         if (not isinstance(selected, list) or not selected
                 or any(not isinstance(name, str) for name in selected)
                 or len(set(selected)) != len(selected)
@@ -274,37 +273,8 @@ def export_tree_shap(pipeline, features, names, model_name, output_dir, metadata
     return report
 
 
-def _save_roc(performance, curves, threshold, model_name, output_path):
-    from matplotlib.figure import Figure
-    from matplotlib.backends.backend_agg import FigureCanvasAgg
-
-    figure = Figure(figsize=(8, 7), layout="constrained")
-    FigureCanvasAgg(figure)
-    axis = figure.subplots()
-    for row in performance.itertuples():
-        curve = curves[row.partition]
-        if curve is not None:
-            label = "Training (in-sample)" if row.partition == "training" else row.partition.capitalize()
-            line, = axis.plot(*curve, linewidth=2, label=f"{label}: AUC = {row.roc_auc:.4f}")
-            fpr = row.fp / (row.fp + row.tn) if row.fp + row.tn else 0.
-            axis.scatter(fpr, row.recall, s=65, color=line.get_color(), edgecolors="white", zorder=4)
-    axis.scatter([], [], s=65, color="black", label=f"Cost threshold = {threshold:.6g}")
-    axis.plot([0, 1], [0, 1], "--", color="gray", linewidth=1, label="Chance")
-    axis.set(xlim=(0, 1), ylim=(0, 1.01), xlabel="False positive rate", ylabel="True positive rate",
-             title=f"{model_name}: predicted probabilities\nDots: minimum-cost threshold selected on training predictions")
-    axis.legend(loc="lower right")
-    axis.grid(alpha=.2)
-    temporary = output_path.with_suffix(".partial.png")
-    try:
-        figure.savefig(temporary, dpi=160, format="png")
-        temporary.replace(output_path)
-    finally:
-        temporary.unlink(missing_ok=True)
-        figure.clear()
-
-
 def run_tree_classifier(model_name, fit_function, input_path, output_dir, importance_type):
-    """Fit training only, choose its cost threshold, and export heldout results."""
+    """Fit training only, evaluate probabilities, and export heldout results."""
     input_path, output_dir = Path(input_path), Path(output_dir)
     if any(output_dir.resolve().is_relative_to(path.resolve()) for path in
            (config.RAW_DATA_DIR, config.PROCESSED_DATA_DIR, config.CLEAN_DATA_DIR, config.INPUT_DATA_DIR)):
@@ -320,7 +290,6 @@ def run_tree_classifier(model_name, fit_function, input_path, output_dir, import
     _save_csv(cv, output_dir / f"{model_name}_cv_results.csv")
     _save_model(pipeline, output_dir / f"{model_name}_model.joblib")
     training_probabilities = pipeline.predict_proba(training)[:, 1]
-    threshold_info = optimize_threshold(y_train, training_probabilities)
     best = cv.loc[cv.selected].iloc[0]
     estimator = pipeline.named_steps["model"]
     common = {
@@ -337,8 +306,6 @@ def run_tree_classifier(model_name, fit_function, input_path, output_dir, import
         "cv_scope": "Shuffled stratified training rows; fixed full-training variable selection; encoding fit within folds",
         "probability_type": "raw",
         **{f"training_{name}": value for name, value in coverage.items()},
-        **threshold_info,
-        **{f"cost_{name}": value for name, value in config.BASELINE_CONFUSION_COSTS.items()},
     }
     if "mean_log_loss" in cv:
         common.update({
@@ -354,7 +321,6 @@ def run_tree_classifier(model_name, fit_function, input_path, output_dir, import
     export_tree_shap(pipeline, training, names, model_name, output_dir, common)
     del training
     performance, curves, probabilities_by_partition = [], {}, {}
-    threshold = threshold_info["probability_threshold"]
     for partition in partition_dates():
         if partition == "training":
             y, metadata, probabilities = y_train, coverage, training_probabilities
@@ -364,16 +330,14 @@ def run_tree_classifier(model_name, fit_function, input_path, output_dir, import
                 raise ValueError(f"Selected predictor order differs in {partition}")
             probabilities = pipeline.predict_proba(frame)[:, 1]
             del frame
-        metrics, curves[partition] = partition_performance(y, probabilities, partition, threshold)
-        metrics["log_loss"] = log_loss(y, probabilities, labels=[0, 1])
-        metrics["brier_score"] = brier_score_loss(y, probabilities)
+        metrics, curves[partition] = partition_performance(y, probabilities, partition)
         metrics.update(common)
         metrics.update({"start": metadata["start"], "end": metadata["end"],
                         "evaluation": "in_sample" if partition == "training" else "held_out"})
         performance.append(metrics)
         probabilities_by_partition[partition] = probabilities
-        LOGGER.info("%s: ROC-AUC=%.6f; TN=%s FP=%s FN=%s TP=%s", partition,
-                    metrics["roc_auc"], metrics["tn"], metrics["fp"], metrics["fn"], metrics["tp"])
+        LOGGER.info("%s: ROC-AUC=%.6f; log loss=%.6f; Brier score=%.6f", partition,
+                    metrics["roc_auc"], metrics["log_loss"], metrics["brier_score"])
     performance = pd.DataFrame(performance)
     importance = feature_importances(pipeline, names, importance_type)
     for name in ("model", "fit_partition", "random_seed", "best_parameters"):
@@ -384,7 +348,7 @@ def run_tree_classifier(model_name, fit_function, input_path, output_dir, import
         _save_csv(frame, output_dir / f"{model_name}_{suffix}")
     export_probabilities(input_path, probabilities_by_partition,
                          output_dir / f"{model_name}_probabilities.nc", common,
-                         title=f"{model_name} fitted cell-day probabilities")
-    _save_roc(performance, curves, threshold, model_name, output_dir / f"{model_name}_performance.png")
+                         title=f"{model_name} fitted cell-day probabilities", model_name=model_name)
+    _save_roc(performance, curves, f"{model_name}: predicted probabilities", output_dir / f"{model_name}_performance.png")
     LOGGER.info("Saved %s model, CV, importances, performance, probabilities, ROC, and SHAP under %s", model_name, output_dir)
     return pipeline, importance, performance

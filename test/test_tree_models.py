@@ -119,7 +119,7 @@ class TreeModelTests(unittest.TestCase):
         self.assertEqual(set(report.index), set(training.columns))
         self.assertAlmostEqual(report.importance.sum(), 1.)
 
-    def test_heldout_values_never_reach_fit_or_threshold_selection(self):
+    def test_heldout_values_never_reach_fit_and_probabilities_evaluate_each_partition(self):
         frames = {name: pd.DataFrame({"tas": np.arange(4) + offset, "landcover": [1, 2, 1, 2]})
                   for name, offset in (("training", 0), ("validation", 100), ("test", 200))}
         y = np.array([0, 1, 0, 1])
@@ -131,13 +131,10 @@ class TreeModelTests(unittest.TestCase):
         pipeline.predict_proba.return_value = probabilities
         cv = pd.DataFrame({"selected": [True], "mean_roc_auc": [.8], "std_roc_auc": [.02], "parameters": ['{}']})
         fit = Mock(return_value=(pipeline, cv))
-        threshold_info = {"probability_threshold": .4, "threshold_fit_partition": "training",
-                          "threshold_training_cost": 100., "threshold_objective": "test"}
         importance = pd.DataFrame({"variable": ["tas", "landcover"], "importance": [.4, .6]})
         with TemporaryDirectory() as directory, ExitStack() as stack:
             loader = stack.enter_context(patch.object(tree_models, "load_selected_partition",
                 side_effect=lambda path, partition: (frames[partition], y, coverage)))
-            threshold = stack.enter_context(patch.object(tree_models, "optimize_threshold", return_value=threshold_info))
             stack.enter_context(patch.object(tree_models, "feature_importances", return_value=importance))
             stack.enter_context(patch.object(tree_models, "export_tree_shap"))
             stack.enter_context(patch.object(tree_models, "_save_model"))
@@ -151,13 +148,12 @@ class TreeModelTests(unittest.TestCase):
         self.assertIs(fit.call_args.args[1], y)
         self.assertIs(fitted, pipeline)
         self.assertEqual([call.args[1] for call in loader.call_args_list], ["training", "validation", "test"])
-        threshold.assert_called_once()
-        np.testing.assert_array_equal(threshold.call_args.args[0], y)
-        np.testing.assert_array_equal(threshold.call_args.args[1], probabilities[:, 1])
         for values in exporter.call_args.args[1].values():
             np.testing.assert_array_equal(values, probabilities[:, 1])
         self.assertEqual(performance.partition.tolist(), ["training", "validation", "test"])
-        self.assertEqual(performance.probability_threshold.tolist(), [.4, .4, .4])
+        self.assertEqual(performance.actual_positive.tolist(), [2, 2, 2])
+        self.assertTrue(performance.roc_auc.eq(1).all())
+        self.assertFalse(any("cost" in name or "threshold" in name or "flag" in name for name in performance))
         self.assertEqual(performance.evaluation.tolist(), ["in_sample", "held_out", "held_out"])
         self.assertTrue(performance.probability_type.eq("raw").all())
         self.assertFalse(any("calibrat" in name for name in performance.columns))

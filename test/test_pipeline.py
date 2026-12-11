@@ -135,6 +135,15 @@ class TreePipelineTests(unittest.TestCase):
         for option in ("--model", "baseline", "challengers", "randomforest", "xgboost", "--input", "--output-dir"):
             self.assertIn(option, result.stdout)
 
+    def test_evaluate_refreshes_existing_outputs_without_starting_training(self):
+        with patch("src.baseline.refresh_evaluation") as refresh, \
+                patch.object(run_pipeline.importlib, "import_module") as loader:
+            self.assertEqual(run_pipeline.main(["evaluate", "--input", str(self.inputs),
+                                               "--output-dir", str(self.root)]), 0)
+        self.assertEqual(refresh.call_args_list, [
+            call(name, self.inputs, self.root / name) for name in ("baseline", "randomforest", "xgboost")])
+        loader.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

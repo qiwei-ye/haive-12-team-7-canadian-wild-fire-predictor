@@ -9,6 +9,7 @@ Usage: .venv/Scripts/python.exe run_pipeline.py preprocess [--only climate|geolo
        .venv/Scripts/python.exe run_pipeline.py train --model baseline
        .venv/Scripts/python.exe run_pipeline.py train --model randomforest
        .venv/Scripts/python.exe run_pipeline.py train --model xgboost
+       .venv/Scripts/python.exe run_pipeline.py evaluate [--model baseline|randomforest|xgboost]
 
 Outputs are NetCDF files under data/processed/climate/<source>/<split>/ and
 data/processed/static/<source>/. grid.nc stores the common Canadian cell centres;
@@ -23,17 +24,26 @@ CanSIPS daily intervals include the midnight endpoint and retain every model and
 member; unavailable humidity is not inferred from dewpoint. Forecast coverage is
 limited to the supplied files. Static elevation remains district-level information.
 
-Fire preprocessing combines CWFIS snapshots into data/processed/fire/cwfis.csv,
-using national fire IDs and retaining the earliest snapshot for repeated IDs,
-correcting matched January 1 placeholders from NWT estimated start dates before
-filtering to the configured historical period. CWFIS locations and valid areas are
-preserved; missing 2026 NT areas use exact-ID, coordinate-checked NWT currentsize,
-including published zeros. Unmatched January 1 dates are retained and reported in console warnings.
+Fire preprocessing reduces CIFFC report versions into data/processed/fire/ciffc.csv.
+Reviewed source-version rules resolve aliases and exclude invalid versions and
+incompatible earlier recording episodes; valid observation points are preserved.
+Each resolved history retains its first usable known-size observation and, if initially small, its
+first later observation at or above LARGE_FIRE_THRESHOLD_HA. Dates use record_start;
+unknown sizes are skipped and EX versions remain eligible. The six output fields
+are fire_id, latitude, longitude, date, is_large, and became_large. became_large
+labels a small observation with a strictly later large observation; large rows
+always have zero. It is a retrospective outcome, not a prediction-time input.
+Event selection and growth labels use the complete source history, then exported
+rows are restricted to TIME_WINDOWS training/validation start through testing end,
+inclusive. Grid filtering remains a separate merge-stage operation.
 It runs separately with --only fire;
 the default 'all' selection continues to process climate/geological predictors.
 
-Merge writes one all-cell CSV per day under data/clean/{training,validation,test}.
-It also combines those CSVs in data/clean/merged.nc, with partition(time).
+The existing merge/model stages still consume the retained legacy cwfis.csv and
+its six-column schema; they do not yet consume the new CIFFC event output.
+
+Merge writes daily CSVs under data/clean/cwfis/{training,validation,test}.
+It also combines those CSVs in data/clean/cwfis/merged.nc, with partition(time).
 Use merge --netcdf-only to combine existing CSVs without regenerating them.
 Training/validation dates are split chronologically using the configured fractions.
 Fire processing begins in September 2017; August 2020 climate is stored as history
@@ -49,13 +59,17 @@ are included. Missing predictors remain blank; missing target indicators use 0.
 Zero targets mean no reported
 large fire, not verified absence; merge_summary.json documents coverage/exclusions.
 
-Train reads existing selected predictors from data/inputs/merged.nc. By default
+Train reads existing selected predictors from data/inputs/cwfis/merged.nc. By default
 it runs the WoE logistic baseline, Random Forest, and XGBoost.
-Validation/test remain held out. Cost thresholds use the fitted training probabilities.
+Validation/test remain held out. Evaluation uses probabilities directly:
+ROC-AUC, log loss and Brier score, without a binary decision rule.
 --model challengers selects both ensembles; each model can also run individually.
-Default outputs use the model directories in src/config.py; --output-dir selects
+Default outputs use outputs/cwfis model directories in src/config.py; --output-dir selects
 a parent directory containing baseline/, randomforest/, and xgboost/. Prepare
 selected inputs with python -m src.variable_selection before training.
+Evaluate refreshes probability metrics, ROC plots and September-August ranking
+plots from saved probabilities
+without refitting models. Its default input and output paths use CWFIS.
 """
 
 import argparse
@@ -87,6 +101,11 @@ def main(argv=None):
                        help="Selected predictor NetCDF, including targets and temporal partitions")
     train.add_argument("--output-dir", type=Path,
                        help="Parent output directory; each model gets its own subdirectory (defaults to config paths)")
+    evaluate = commands.add_parser("evaluate", help="Refresh probability metrics and ROC plots from saved probabilities")
+    evaluate.add_argument("--model", choices=("all", "baseline", "randomforest", "xgboost"), default="all")
+    evaluate.add_argument("--input", type=Path, default=config.INPUT_DATA_DIR / config.CLEAN_MERGED_FILENAME)
+    evaluate.add_argument("--output-dir", type=Path, default=config.OUTPUTS_DIR,
+                          help="Parent directory containing existing model output folders")
     args = parser.parse_args(argv)
     if args.command is None:
         parser.print_help()
@@ -99,6 +118,16 @@ def main(argv=None):
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     logger = logging.getLogger(__name__)
+    if args.command == "evaluate":
+        from src.baseline import refresh_evaluation
+        names = ("baseline", "randomforest", "xgboost") if args.model == "all" else (args.model,)
+        for name in names:
+            try:
+                refresh_evaluation(name, args.input, args.output_dir / name)
+            except (ValueError, OSError) as error:
+                logger.error("%s evaluation failed: %s", name, error)
+                return 1
+        return 0
     if args.command == "train":
         destinations = {"baseline": config.BASELINE_OUTPUTS_DIR,
                         "randomforest": config.RANDOM_FOREST_OUTPUTS_DIR,

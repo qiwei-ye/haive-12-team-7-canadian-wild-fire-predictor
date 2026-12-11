@@ -1,4 +1,4 @@
-"""Select raw predictors by training IV and correlation, then export data/inputs.
+"""Select predictors by training IV and correlation, then export data/inputs/cwfis.
 
 Run: .venv/Scripts/python.exe -m src.variable_selection
 

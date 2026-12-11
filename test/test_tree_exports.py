@@ -13,7 +13,7 @@ import numpy as np
 import joblib
 import pandas as pd
 import xarray as xr
-from sklearn.metrics import brier_score_loss, confusion_matrix, log_loss
+from sklearn.metrics import brier_score_loss, log_loss
 from sklearn.pipeline import Pipeline
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -119,8 +119,7 @@ class TreeExportTests(unittest.TestCase):
                     loaded = joblib.load(output / f"{name}_model.joblib")
                     self.assertTrue(performance.probability_type.eq("raw").all())
                     self.assertFalse(any("calibrat" in name for name in performance.columns))
-                    self.assertTrue(performance.threshold_fit_partition.eq("training").all())
-                    self.assertEqual(performance.probability_threshold.nunique(), 1)
+                    self.assertFalse(any("cost" in column or "threshold" in column or "flag" in column for column in performance))
                     with xr.open_dataset(output / f"{name}_probabilities.nc") as exported:
                         self.assertEqual(set(exported.data_vars), {"large_fire_probability", "partition"})
                         self.assertEqual(exported.attrs["probability_type"], "raw")
@@ -132,13 +131,12 @@ class TreeExportTests(unittest.TestCase):
                             np.testing.assert_array_equal(loaded.predict_proba(frame)[:, 1], expected)
                             actual = exported.large_fire_probability.values[exported.partition.values == row.partition].reshape(-1)
                             np.testing.assert_array_equal(actual, expected)
-                            counts = confusion_matrix(y, expected >= row.probability_threshold, labels=[0, 1]).ravel()
-                            np.testing.assert_array_equal(counts, [row.tn, row.fp, row.fn, row.tp])
                             self.assertAlmostEqual(row.log_loss, log_loss(y, expected, labels=[0, 1]))
                             self.assertAlmostEqual(row.brier_score, brier_score_loss(y, expected))
                     for suffix in ("performance.png", "shap.png"):
                         self.assertTrue((output / f"{name}_{suffix}").read_bytes().startswith(b"\x89PNG"))
-                    self.assertEqual(len(list(output.iterdir())), 8)
+                    self.assertTrue((output / f"{name}_ranking_2020_2021.png").read_bytes().startswith(b"\x89PNG"))
+                    self.assertEqual(len(list(output.iterdir())), 9)
                     self.assertFalse(list(output.glob("*calibrat*")))
                     self.assertFalse(list(output.glob("*.partial.*")))
                     self.assertEqual(input_path.read_bytes(), original)

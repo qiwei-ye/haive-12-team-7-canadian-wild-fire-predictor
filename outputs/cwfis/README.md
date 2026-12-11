@@ -1,4 +1,4 @@
-# Outputs
+# CWFIS outputs
 
 `binning.csv` and `variable_selection.csv` document shared predictor preparation
 for all models. Regression outputs for the WoE logistic baseline are stored in
@@ -27,7 +27,7 @@ Run from the project root after installing `requirements.txt`:
 ```
 
 `binning.csv` documents bins fitted against `is_large_fire` using **only training
-rows** from `data/clean/merged.nc`. Training labels must match the chronological
+rows** from `data/clean/cwfis/merged.nc`. Training labels must match the chronological
 training dates from `src/config.py`. Validation/test predictor values and targets
 are not used. All training rows are included, without sampling or class weighting.
 
@@ -105,8 +105,8 @@ the original predictor order from the binning report. IV and correlation fitting
 use training data only; the same selection applies to validation and test.
 
 The command also writes the selected, untransformed columns under
-`data/inputs/`, keeping the daily CSV folders, `merged.nc`, and
-`merge_summary.json` layout of `data/clean/`. Dates, identifiers, coordinates,
+`data/inputs/cwfis/`, keeping the daily CSV folders, `merged.nc`, and
+`merge_summary.json` layout of `data/clean/cwfis/`. Dates, identifiers, coordinates,
 targets, partition labels, source values, units, and exclusions are preserved.
 The inputs NetCDF also uses Git LFS. Source clean files and binning statistics
 remain unchanged. Parameters and default paths are in `src/config.py`; use
@@ -120,7 +120,7 @@ After variable selection, run:
 .venv/Scripts/python.exe -m src.baseline --fit
 ```
 
-The model reads the selected raw predictors from `data/inputs/merged.nc` and
+The model reads the selected raw predictors from `data/inputs/cwfis/merged.nc` and
 applies their **exact existing WoE values** from `binning.csv`. Interval edges
 remain left-inclusive/right-exclusive; categorical bins remain single categories.
 No bin refitting, smoothing, scaling, class weighting, or resampling is performed.
@@ -136,21 +136,8 @@ ties favour the smallest C. The chosen L2 model is refitted on all training rows
 validation/test values and targets do not affect its coefficients or C. The
 `newton-cholesky` solver uses warm starts only between C values within one fold;
 the final fit starts independently. Fits must converge. ROC-AUC uses predicted
-probabilities. After C is chosen, the flag threshold minimizes total cost on the
-final model's **training predictions**, using `BASELINE_CONFUSION_COSTS`:
-
-| Actual cell-day outcome | Unflagged | Flagged |
-| --- | ---: | ---: |
-| No large fire | 0 (TN) | 1 (FP) |
-| Large fire | 750 (FN) | 50 (TP) |
-
-Thus total cost is `FP + 50*TP + 750*FN`; correctly flagged fires still incur cost.
-The search evaluates every distinct probability cutoff, keeps equal probabilities
-together under `probability >= threshold`, and includes flagging no rows or all
-rows. Equal costs favour the highest threshold (fewest flags). The same chosen
-threshold is applied to validation and test without further optimization.
-Threshold selection is in-sample, using no validation/test outcomes. It changes
-the confusion matrices and costs; ROC-AUC is independent of that cutoff.
+probabilities. All three models evaluate continuous probabilities directly using
+ROC-AUC, log loss and Brier score. No binary decision rule is applied.
 
 The existing supervised bins and variable selection were learned using the full
 training partition, before these folds. Consequently, CV scores are conditional
@@ -162,20 +149,44 @@ that separate evaluation.
 
 | Output | Contents |
 | --- | --- |
-| `baseline/baseline_coefficients.csv` | Intercept and one coefficient per selected WoE predictor; odds ratios are `exp(coefficient)` per one WoE unit. Includes chosen C, threshold, cost assumptions, and training/CV metadata. |
-| `baseline/baseline_performance.csv` | One row per training/validation/test partition: TN, FP, FN, TP counts, probability-based ROC-AUC, optimized threshold, total/mean cost, unflag-everything comparison cost, precision, recall, specificity, F1, and accuracy. Includes all candidate mean/std/fold AUCs in the JSON-valued `cv_auc_by_C` field. |
-| `baseline/baseline_performance.png` | ROC curves and AUCs for all three partitions; training is marked in-sample. Matching coloured dots mark the selected threshold's operating point on each curve. |
-| `baseline/baseline_probabilities.nc` | Fitted `large_fire_probability(time, cell)` and `partition(time)` for every retained training/validation/test cell-day, with the input time, cell IDs, latitude/longitude coordinates, and CRS metadata. No predictor or observed-target values are included. |
+| `baseline/baseline_coefficients.csv` | Intercept and one coefficient per selected WoE predictor; odds ratios are `exp(coefficient)` per one WoE unit. Includes chosen C and training/CV metadata. |
+| `baseline/baseline_performance.csv` | One row per training/validation/test partition: row and observed-positive counts, ROC-AUC, log loss, Brier score, and model/CV metadata. Includes all candidate mean/std/fold AUCs in the JSON-valued `cv_auc_by_C` field. |
+| `baseline/baseline_performance.png` | ROC curves and AUCs for all three partitions; training is marked in-sample. |
+| `baseline/baseline_ranking_YYYY_YYYY.png` | One September 1-August 31 plot per year: solid daily maximum cell probability and dots at the modeled probabilities of observed large-fire cell-days. |
+| `baseline/baseline_probabilities.nc` | Fitted `large_fire_probability(time, cell)` and `partition(time)` for every retained training/validation/test cell-day, with the input coordinates and CRS metadata. No predictor or observed-target values are included. |
 | `baseline/baseline_shap.csv` | Selected-predictor probability SHAP summaries: mean absolute contribution, importance share, signed mean, standard deviation, range, base probability, additivity error, and common sampling/background metadata. Model coefficients retain their log-odds units. |
 | `baseline/baseline_shap.png` | Mean absolute probability SHAP on the common sampled training cell-days and background used for all three models. |
 
 The probability NetCDF uses compressed float64 values from the final model fitted
 on all training rows. Training probabilities are in-sample, rather than out-of-fold;
 validation/test probabilities use the same fitted model. Dates and cells match
-`data/inputs/merged.nc`, including its exclusions. Probability values range from
-0 to 1 and are independent of the chosen flag threshold. Model, training, threshold,
-and cost metadata document the exported predictions. Each `--fit` run writes this
+`data/inputs/cwfis/merged.nc`, including its exclusions. Probability values range from
+0 to 1. Model and training metadata document the predictions. Each `--fit` run writes this
 file alongside the other regression outputs.
+
+To refresh all CWFIS probability metrics, ROC plots and annual ranking plots from the
+existing probability files without refitting models, run:
+
+```powershell
+.venv/Scripts/python.exe run_pipeline.py evaluate
+```
+
+Use `evaluate --model baseline`, `randomforest`, or `xgboost` to refresh one model.
+This command preserves fitted coefficients, ensembles, probability values and
+SHAP contributions.
+
+Ranking filenames use the starting and ending years, for example
+`xgboost/xgboost_ranking_2025_2026.png`. The x-axis spans September 1 through
+August 31 and the y-axis shows probability as a percentage on a logarithmic scale.
+The plots share limits of 0.00001%-100%; if future plotted positive values fall
+below that range, the lower limit expands to include them. Zero probabilities
+cannot be displayed on a logarithmic axis; any such omitted maxima or events are
+counted in the footer. Source probability values are never changed.
+The solid line is the maximum over all retained cells each day. Each dot is a
+positive cell-day in the cleaned target, plotted at that cell's modeled
+probability; multiple fires in the same cell-day share one dot. Missing input
+dates remain gaps and are not interpolated. Titles identify the year and footers
+identify coverage and the in-sample training versus held-out predictions.
 
 All three models explain the positive-class **probability**, using identical
 training row positions: up to `SHAP_SAMPLE_ROWS` (5,000) explained cell-days and
@@ -192,16 +203,15 @@ Importance shares sum to one when contributions vary. Contributions are model
 attributions under the specified background and do not establish causal effects.
 CSV SHAP values are probability differences: `0.001` means 0.1 percentage point.
 
-Standard metrics are ratios from 0 to 1: precision is `TP / (TP + FP)`, recall is
-`TP / (TP + FN)`, and specificity is `TN / (TN + FP)`. These use 0 when their
-denominator is zero. F1 is `2*TP / (2*TP + FP + FN)` and accuracy is
-`(TP + TN) / rows`.
+ROC-AUC measures ranking across positive and negative cell-days. Log loss and
+Brier score measure probability accuracy; lower values are better. Brier score
+is the mean squared difference between predicted probabilities and binary outcomes.
 
 `inverse_C` records `1/C`; it is not a fitted variable coefficient. Coefficients
 describe log odds of `is_large_fire=1`, using the existing WoE convention where
 larger WoE represents a lower univariate fire rate. Positive/negative regression
 coefficients increase/decrease log odds as that predictor's WoE increases.
-The default regression output directory is `outputs/baseline/`. Use `--input`,
+The default regression output directory is `outputs/cwfis/baseline/`. Use `--input`,
 `--binning`, and `--output-dir` with `--fit` for alternative paths.
 The implementation follows scikit-learn's
 [logistic regression API](https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.LogisticRegression.html).
@@ -209,7 +219,7 @@ The implementation follows scikit-learn's
 ## Random forest and XGBoost
 
 The pipeline runs the WoE logistic baseline, Random Forest, and
-XGBoost sequentially on the existing selected `data/inputs/merged.nc`:
+XGBoost sequentially on the existing selected `data/inputs/cwfis/merged.nc`:
 
 ```powershell
 .venv/Scripts/python.exe run_pipeline.py train
@@ -227,14 +237,14 @@ on failure and stops before starting the next model.
 
 The standalone module commands also remain available and require `--fit`.
 Importing a module, displaying pipeline help, or running a standalone module
-without that flag leaves training unstarted:
+without `--fit` leaves training unstarted:
 
 ```powershell
 .venv/Scripts/python.exe -m src.randomforest --fit
 .venv/Scripts/python.exe -m src.xgboost --fit
 ```
 
-Both read only the selected predictors from `data/inputs/merged.nc`. They do not
+Both read only the selected predictors from `data/inputs/cwfis/merged.nc`. They do not
 read `binning.csv`, refit bins, or use WoE. Numerical predictors retain
 their values, represented as float32 for the tree libraries. Nominal land cover
 uses one-hot encoding fitted inside each training CV fold and then refitted on
@@ -274,7 +284,7 @@ Neither model applies automatic class weighting, class resampling, or numerical
 standardization. The configured forest bootstrap and XGBoost row/column subsampling
 remain part of their respective algorithms.
 
-Both reuse `RANDOM_SEED`, `BASELINE_CV_FOLDS`, and `BASELINE_CONFUSION_COSTS` from
+Both reuse `RANDOM_SEED` and `BASELINE_CV_FOLDS` from
 `src/config.py`. Five shuffled stratified folds are created only from training
 rows; every candidate uses the same seeded folds. Mean training-CV ROC-AUC selects
 the forest configuration; mean training-CV log loss selects XGBoost. Exact ties
@@ -283,15 +293,12 @@ the same configured seed for every candidate/fold; no additional seeds are drawn
 by our code. Random forest derives its per-tree seeds internally. Candidates/folds
 run sequentially; trees use `TREE_MODEL_N_JOBS` to avoid nested parallel searches.
 
-The fitted model's native in-sample training probabilities determine the
-minimum-cost flag threshold under the existing FP/TP/TN/FN costs. That single
-threshold is applied to training, validation, and test, with ROC threshold markers
-and the same metrics as the logistic baseline. Validation/test outcomes do not
-influence tuning, encoding, fitting, or threshold selection. Variable selection
+Native model probabilities are evaluated directly. Validation/test outcomes do
+not influence tuning, encoding or fitting. Variable selection
 is fixed from full training before CV; these shuffled folds measure performance
 conditional on that selection, rather than forward-in-time performance.
 
-Performance metrics, ROC plots, threshold markers, and exported NetCDF
+Performance metrics, ROC plots, and exported NetCDF
 probabilities use the native ensemble scores (`probability_type="raw"`).
 `log_loss` and `brier_score` measure probability accuracy; lower scores are better.
 Feature importances describe the fitted forest/XGBoost model, aggregated to
@@ -320,8 +327,9 @@ using `randomforest_` or `xgboost_` as the filename prefix:
 | --- | --- |
 | `cv_results.csv` | Candidate parameters, per-fold and mean/std ROC-AUC, rank, chosen candidate, and training coverage. XGBoost also records log loss, each fold's best round count, stopping settings, and the full-training refit round count. |
 | `feature_importances.csv` | Original selected-variable importances, aggregating one-hot columns; forest impurity decrease or XGBoost normalized gain. |
-| `performance.csv` | Training/validation/test confusion counts, ROC-AUC, log loss, Brier score, precision/recall/specificity/F1/accuracy, threshold, costs, and model/CV metadata, using native ensemble probabilities. |
-| `performance.png` | Partition ROC curves with the training-selected threshold marked. |
+| `performance.csv` | Training/validation/test row and observed-positive counts, ROC-AUC, log loss, Brier score, and model/CV metadata, using native ensemble probabilities. |
+| `performance.png` | Partition ROC curves and AUCs. |
+| `ranking_YYYY_YYYY.png` | September-August daily maximum probability line with observed large-fire cell-day probability dots. |
 | `probabilities.nc` | Native ensemble cell-day probabilities and partition labels on the original input coordinates; training predictions are in-sample. |
 | `shap.csv` | Sampled training TreeSHAP summaries by original selected variable, with contribution statistics, importance shares, units, and sampling/model metadata. |
 | `shap.png` | Mean absolute TreeSHAP feature importance for the fitted ensemble. |

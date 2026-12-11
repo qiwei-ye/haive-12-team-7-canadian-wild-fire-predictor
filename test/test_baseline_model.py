@@ -67,39 +67,32 @@ class BaselineModelTests(unittest.TestCase):
             np.testing.assert_allclose(model.coef_, refitted.coef_)
             np.testing.assert_allclose(model.intercept_, refitted.intercept_)
 
-    def test_confusion_matrix_and_probability_based_auc(self):
-        metrics, curve = baseline.partition_performance(np.array([0, 0, 1, 1]), [.1, .9, .8, .2], "test", .5)
-        self.assertEqual([metrics[name] for name in ("tn", "fp", "fn", "tp")], [1, 1, 1, 1])
+    def test_probability_metrics_without_binary_decisions(self):
+        target, probabilities = np.array([0, 0, 1, 1]), np.array([.1, .9, .8, .2])
+        metrics, curve = baseline.partition_performance(target, probabilities, "test")
         self.assertEqual(metrics["roc_auc"], .5)
-        self.assertEqual(metrics["precision"], .5)
-        self.assertEqual(metrics["recall"], .5)
-        self.assertEqual(metrics["total_cost"], 801)
+        self.assertEqual(metrics["rows"], 4)
+        self.assertEqual(metrics["actual_positive"], 2)
+        self.assertAlmostEqual(metrics["brier_score"], np.mean((target - probabilities) ** 2))
+        self.assertAlmostEqual(metrics["log_loss"], -np.mean(target*np.log(probabilities) + (1-target)*np.log(1-probabilities)))
+        self.assertEqual(set(metrics), {"partition", "rows", "actual_positive", "roc_auc", "log_loss", "brier_score"})
         self.assertIsNotNone(curve)
-        imbalanced, _ = baseline.partition_performance(np.array([0, 0, 0, 1]), [.1, .9, .2, .8], "test", .5)
-        self.assertEqual(imbalanced["precision"], .5)
-        self.assertEqual(imbalanced["recall"], 1.)
-        self.assertAlmostEqual(imbalanced["specificity"], 2 / 3)
-        self.assertEqual(imbalanced["accuracy"], .75)
-        self.assertEqual(imbalanced["total_cost"], 51)
-        self.assertFalse(any(name.endswith(("_fraction", "_rate")) for name in imbalanced))
         with self.assertRaisesRegex(ValueError, "at least one"):
             baseline.fit_logistic_regression(np.arange(12).reshape(6, 2), [0, 0, 0, 0, 0, 1])
 
-    def test_training_threshold_matches_brute_force_including_tied_scores_and_tp_cost(self):
-        self.assertEqual(config.BASELINE_CONFUSION_COSTS, {"tn": 0, "fp": 1, "fn": 750, "tp": 50})
-        rng = np.random.default_rng(config.RANDOM_SEED)
-        target = rng.binomial(1, .2, size=100)
-        probabilities = np.round(rng.uniform(size=100), 1)
-        result = baseline.optimize_threshold(target, probabilities)
-        candidates = np.r_[np.nextafter(probabilities.max(), np.inf), np.unique(probabilities)[::-1]]
-        costs = [baseline.partition_performance(target, probabilities, "training", threshold)[0]["total_cost"]
-                 for threshold in candidates]
-        self.assertEqual(result["probability_threshold"], candidates[int(np.argmin(costs))])
-        self.assertEqual(result["threshold_training_cost"], min(costs))
-        self.assertEqual(result["threshold_fit_partition"], "training")
-        with patch.object(config, "BASELINE_CONFUSION_COSTS", {"tn": 0, "fp": 0, "fn": 0, "tp": 0}):
-            result = baseline.optimize_threshold(target, probabilities)
-            self.assertGreater(result["probability_threshold"], probabilities.max())
+    def test_probability_metrics_reject_invalid_inputs_and_handle_single_class(self):
+        with self.assertRaisesRegex(ValueError, "finite"):
+            baseline.partition_performance([0, 1], [np.nan, .2], "test")
+        with self.assertRaisesRegex(ValueError, "between 0 and 1"):
+            baseline.partition_performance([0, 1], [-.1, 1.1], "test")
+        with self.assertRaisesRegex(ValueError, "binary targets"):
+            baseline.partition_performance([0, 2], [.1, .2], "test")
+        with self.assertRaisesRegex(ValueError, "matching"):
+            baseline.partition_performance([0, 1], [.1], "test")
+        metrics, curve = baseline.partition_performance([0, 0], [.1, .2], "test")
+        self.assertTrue(np.isnan(metrics["roc_auc"]))
+        self.assertIsNone(curve)
+        self.assertTrue(np.isfinite(metrics["log_loss"]))
 
     def test_probability_shap_matches_enumerated_game_and_is_chunk_invariant(self):
         from math import comb
@@ -158,6 +151,53 @@ class BaselineModelTests(unittest.TestCase):
             self.assertTrue((root / "first" / config.BASELINE_SHAP_PATH.name).is_file())
             self.assertFalse(list(root.rglob("*.partial.*")))
 
+    def test_refresh_evaluation_preserves_probabilities_and_removes_legacy_decision_fields(self):
+        windows = {"training_validation": ("2026-01-01", "2026-01-02"),
+                   "testing": ("2026-01-03", "2026-01-03")}
+        dates = pd.date_range("2026-01-01", periods=3)
+        labels = ["training", "validation", "test"]
+        probabilities = np.array([[.9, .9, .2, .1], [.1, .4, .3, .2], [.1, .1, .2, .9]])
+        source = xr.Dataset({"is_large_fire": (("time", "cell"), [[0, 1, 0, 0]] * 3),
+                             "partition": ("time", labels)},
+                            coords={"time": dates, "cell": np.arange(4),
+                                    "lat": ("cell", [50, 51, 52, 53]),
+                                    "lon": ("cell", [-100, -101, -102, -103])})
+        saved = source.drop_vars("is_large_fire").assign(large_fire_probability=(("time", "cell"), probabilities))
+        saved["is_flagged"] = (("time", "cell"), np.ones((3, 4), dtype=np.int8))
+        saved.attrs.update(probability_threshold=.5, cost_fp=1, flagging_rule="obsolete")
+        with TemporaryDirectory() as directory, patch.object(config, "TIME_WINDOWS", windows):
+            root = Path(directory)
+            output = root / "baseline"
+            output.mkdir()
+            input_path = root / "inputs.nc"
+            source.to_netcdf(input_path)
+            original_input = input_path.read_bytes()
+            saved.to_netcdf(output / "baseline_probabilities.nc")
+            pd.DataFrame({"partition": labels, "probability_threshold": [.5] * 3,
+                          "total_cost": [10] * 3, "recall": [.5] * 3, "tp": [1] * 3,
+                          "flagged_percentage": [50] * 3, "fit_partition": ["training"] * 3}).to_csv(
+                              output / "baseline_performance.csv", index=False)
+            pd.DataFrame({"variable": ["tas"], "coefficient": [1.234], "cost_fp": [1]}).to_csv(
+                output / "baseline_coefficients.csv", index=False)
+            with patch.object(baseline, "fit_logistic_regression", side_effect=AssertionError("must not fit")):
+                performance = baseline.refresh_evaluation("baseline", input_path, output)
+            self.assertEqual(performance.actual_positive.tolist(), [1, 1, 1])
+            self.assertFalse(any("cost" in c or "threshold" in c or "flag" in c for c in performance))
+            self.assertNotIn("recall", performance)
+            self.assertNotIn("tp", performance)
+            coefficients = pd.read_csv(output / "baseline_coefficients.csv")
+            self.assertEqual(coefficients.coefficient.tolist(), [1.234])
+            self.assertNotIn("cost_fp", coefficients)
+            with xr.open_dataset(output / "baseline_probabilities.nc") as result:
+                np.testing.assert_array_equal(result.large_fire_probability.values, probabilities)
+                self.assertEqual(set(result.data_vars), {"large_fire_probability", "partition"})
+                self.assertFalse(any("cost" in c or "threshold" in c or "flag" in c for c in result.attrs))
+            self.assertEqual(input_path.read_bytes(), original_input)
+            self.assertFalse(list(output.glob("*.partial.*")))
+            source.assign_coords(cell=[3, 2, 1, 0]).to_netcdf(input_path, mode="w")
+            with self.assertRaisesRegex(ValueError, "coordinates differ"):
+                baseline.refresh_evaluation("baseline", input_path, output)
+
     def test_end_to_end_exports_and_heldout_data_cannot_change_coefficients_or_c(self):
         windows = {**config.TIME_WINDOWS, "training_validation": ("2020-09-01", "2020-09-05"),
                    "testing": ("2020-09-06", "2020-09-07")}
@@ -191,15 +231,13 @@ class BaselineModelTests(unittest.TestCase):
             self.assertEqual(coefficients.variable.tolist(), ["intercept", "tas", "landcover"])
             self.assertEqual(performance.partition.tolist(), ["training", "validation", "test"])
             self.assertTrue(performance.roc_auc.between(0, 1).all())
-            self.assertEqual(performance.probability_threshold.nunique(), 1)
-            self.assertTrue(performance.threshold_fit_partition.eq("training").all())
-            self.assertEqual(performance.total_cost.iloc[0], performance.threshold_training_cost.iloc[0])
+            self.assertTrue(performance.log_loss.ge(0).all())
+            self.assertTrue(performance.brier_score.between(0, 1).all())
+            self.assertFalse(any("cost" in name or "threshold" in name or "flag" in name for name in performance))
             for row in performance.itertuples():
-                self.assertEqual(row.tn + row.fp + row.fn + row.tp, row.rows)
                 cv = json.loads(row.cv_auc_by_C)
                 self.assertEqual(len(cv), 2)
                 self.assertEqual(len(cv[0]["fold_roc_auc"]), 5)
-                self.assertEqual(row.total_cost, row.fp + 50 * row.tp + 750 * row.fn)
             self.assertTrue((output / config.BASELINE_COEFFICIENTS_PATH.name).is_file())
             self.assertTrue((output / config.BASELINE_PERFORMANCE_PATH.name).is_file())
             self.assertTrue((output / config.BASELINE_ROC_PATH.name).read_bytes().startswith(b"\x89PNG\r\n\x1a\n"))

@@ -5,7 +5,7 @@ Fit: .venv/Scripts/python.exe -m src.baseline --fit
 
 Numerical predictors use exactly five OptBinning intervals. Categorical
 predictors keep one bin per observed training category. Regression uses selected
-data/inputs predictors and the
+data/inputs/cwfis predictors and the
 existing WoE values, with five-fold stratified CV to select C. Bins and prior
 variable selection are fixed, so CV is conditional on full-training preprocessing.
 SHAP feature importance explains fitted probabilities using the same sampled
@@ -25,7 +25,7 @@ from scipy.special import expit
 import xarray as xr
 from sklearn.exceptions import ConvergenceWarning
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import confusion_matrix, roc_auc_score, roc_curve
+from sklearn.metrics import brier_score_loss, log_loss, roc_auc_score, roc_curve
 from sklearn.model_selection import StratifiedKFold
 from threadpoolctl import threadpool_limits
 
@@ -312,56 +312,209 @@ def fit_logistic_regression(features, target):
     return fitted, cv
 
 
-def optimize_threshold(target, probabilities):
-    """Minimize empirical training cost over every distinct probability cutoff.
-
-    Tied predictions enter together under the rule probability >= threshold.
-    Include the unflag-everything option; equal costs favour fewer flagged rows.
-    """
+def partition_performance(target, probabilities, partition):
+    """Evaluate probabilities directly, without converting them to decisions."""
     target, probabilities = np.asarray(target), np.asarray(probabilities)
-    if target.ndim != 1 or probabilities.shape != target.shape or np.unique(target).size != 2 or not np.isin(target, [0, 1]).all():
-        raise ValueError("Threshold optimization needs equally sized binary targets containing both classes")
-    if not np.isfinite(probabilities).all() or ((probabilities < 0) | (probabilities > 1)).any():
-        raise ValueError("Threshold probabilities must be finite values between 0 and 1")
-    costs = config.BASELINE_CONFUSION_COSTS
-    if set(costs) != {"tn", "fp", "fn", "tp"} or not all(np.isfinite(v) and v >= 0 for v in costs.values()):
-        raise ValueError("Confusion costs must specify finite, nonnegative tn/fp/fn/tp costs")
-    fpr, tpr, thresholds = roc_curve(target, probabilities, drop_intermediate=False)
-    positives, negatives = int(target.sum()), int((target == 0).sum())
-    tp = np.rint(tpr * positives).astype(np.int64)
-    fp = np.rint(fpr * negatives).astype(np.int64)
-    total = costs["tp"] * tp + costs["fp"] * fp + costs["fn"] * (positives - tp) + costs["tn"] * (negatives - fp)
-    best = int(np.argmin(total))
-    threshold = thresholds[best]
-    if np.isinf(threshold):
-        threshold = np.nextafter(probabilities.max(), np.inf)
-    return {"probability_threshold": float(threshold), "threshold_fit_partition": "training",
-            "threshold_objective": "Minimum training total confusion cost; ties favour fewer flags",
-            "threshold_training_cost": float(total[best])}
-
-
-def partition_performance(target, probabilities, partition, threshold):
-    """Return a binary confusion matrix and probability-based ROC-AUC."""
-    probabilities = np.asarray(probabilities)
+    if (target.ndim != 1 or probabilities.shape != target.shape or not len(target)
+            or not np.isin(target, [0, 1]).all()):
+        raise ValueError("Evaluation requires nonempty binary targets and matching probabilities")
     if not np.isfinite(probabilities).all() or ((probabilities < 0) | (probabilities > 1)).any():
         raise ValueError("Predicted probabilities must be finite values between 0 and 1")
-    predicted = probabilities >= threshold
-    tn, fp, fn, tp = confusion_matrix(target, predicted, labels=[0, 1]).ravel()
-    total_cost = sum(config.BASELINE_CONFUSION_COSTS[name] * count
-                     for name, count in zip(("tn", "fp", "fn", "tp"), (tn, fp, fn, tp)))
     both_classes = np.unique(target).size == 2
     auc = roc_auc_score(target, probabilities) if both_classes else np.nan
-    return {"partition": partition, "rows": len(target), "actual_positive": int(tp + fn),
-            "predicted_positive": int(tp + fp), "tn": int(tn), "fp": int(fp), "fn": int(fn), "tp": int(tp),
-            "roc_auc": auc, "probability_threshold": threshold,
-            "precision": tp / (tp + fp) if tp + fp else 0.,
-            "recall": tp / (tp + fn) if tp + fn else 0.,
-            "specificity": tn / (tn + fp) if tn + fp else 0.,
-            "f1": 2 * tp / (2 * tp + fp + fn) if 2 * tp + fp + fn else 0.,
-            "accuracy": (tp + tn) / len(target),
-            "total_cost": total_cost, "cost_per_row": total_cost / len(target),
-            "unflagged_cost": config.BASELINE_CONFUSION_COSTS["tn"] * (tn + fp) + config.BASELINE_CONFUSION_COSTS["fn"] * (tp + fn),
+    return {"partition": partition, "rows": len(target), "actual_positive": int(target.sum()),
+            "roc_auc": auc, "log_loss": log_loss(target, probabilities, labels=[0, 1]),
+            "brier_score": brier_score_loss(target, probabilities),
             }, (roc_curve(target, probabilities)[:2] if both_classes else None)
+
+
+def save_roc(performance, curves, title, output_path):
+    """Plot probability ROC curves without decision operating points."""
+    from matplotlib.figure import Figure
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+    figure = Figure(figsize=(8, 7), layout="constrained")
+    FigureCanvasAgg(figure)
+    axis = figure.subplots()
+    for row in performance.itertuples():
+        curve = curves[row.partition]
+        if curve is not None:
+            label = "Training (in-sample)" if row.partition == "training" else row.partition.capitalize()
+            axis.plot(*curve, linewidth=2, label=f"{label}: AUC = {row.roc_auc:.4f}")
+    axis.plot([0, 1], [0, 1], "--", color="gray", linewidth=1, label="Chance")
+    axis.set(xlim=(0, 1), ylim=(0, 1.01), xlabel="False positive rate", ylabel="True positive rate",
+             title=title)
+    axis.legend(loc="lower right")
+    axis.grid(alpha=.2)
+    output_path = Path(output_path)
+    temporary = output_path.with_suffix(".partial.png")
+    try:
+        figure.savefig(temporary, dpi=160, format="png")
+        temporary.replace(output_path)
+    finally:
+        temporary.unlink(missing_ok=True)
+        figure.clear()
+
+
+def export_ranking_plots(input_path, probability_path, model_name, output_dir=None):
+    """Plot daily maximum probabilities and event scores on a logarithmic axis."""
+    from matplotlib import dates as mdates
+    from matplotlib.figure import Figure
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+    from matplotlib.ticker import FuncFormatter, LogLocator, NullFormatter
+
+    probability_path = Path(probability_path)
+    output_dir = Path(output_dir) if output_dir is not None else probability_path.parent
+    if any(output_dir.resolve().is_relative_to(path.resolve()) for path in
+           (config.RAW_DATA_DIR, config.PROCESSED_DATA_DIR, config.CLEAN_DATA_DIR, config.INPUT_DATA_DIR)):
+        raise ValueError("Ranking plots must be separate from source data directories")
+    if not model_name or Path(model_name).name != model_name:
+        raise ValueError("Ranking plot model names must be single filename components")
+    with xr.open_dataset(input_path) as source, xr.open_dataset(probability_path) as saved:
+        for name in ("time", "cell", "lat", "lon", "partition"):
+            if name not in source or name not in saved or not source[name].equals(saved[name]):
+                raise ValueError(f"Saved probability coordinates differ from model inputs: {name}")
+        target = source[config.FIRE_OUTPUT_COLUMNS[-1]]
+        if target.dims != ("time", "cell") or saved.large_fire_probability.dims != ("time", "cell"):
+            raise ValueError("Ranking plots require target and probabilities with dimensions (time, cell)")
+        dates = pd.DatetimeIndex(source.time.values)
+        probabilities = saved.large_fire_probability.values
+        outcomes = target.values
+    if not len(dates) or dates.hasnans or dates.has_duplicates or not dates.is_monotonic_increasing:
+        raise ValueError("Ranking plots require nonempty, unique, ordered dates")
+    if (not np.isfinite(probabilities).all() or ((probabilities < 0) | (probabilities > 1)).any()
+            or not np.isin(outcomes, [0, 1]).all()):
+        raise ValueError("Ranking plots require finite probabilities in [0, 1] and binary outcomes")
+    season_year = dates.year - (dates.month < 9)
+    displayed = np.r_[probabilities.max(axis=1), probabilities[outcomes == 1]]
+    positive = displayed[displayed > 0]
+    # Shared limits for the current models; expand downward if new scores need it.
+    lower = min(1e-7, float(positive.min())) if len(positive) else 1e-7
+    output_dir.mkdir(parents=True, exist_ok=True)
+    outputs = []
+    for year in np.unique(season_year):
+        start = pd.Timestamp(year=int(year), month=9, day=1)
+        end = start + pd.DateOffset(years=1) - pd.Timedelta(days=1)
+        selected = season_year == year
+        observed_dates = dates[selected]
+        calendar = pd.date_range(start, end, freq="D")
+        maxima = pd.Series(probabilities[selected].max(axis=1), index=observed_dates).reindex(calendar)
+        event_day, event_cell = np.nonzero(outcomes[selected] == 1)
+        event_probabilities = probabilities[selected][event_day, event_cell]
+        figure = Figure(figsize=(14, 5), layout="constrained")
+        FigureCanvasAgg(figure)
+        axis = figure.subplots()
+        axis.plot(calendar, maxima.to_numpy(), linestyle="-", linewidth=1.5, color="tab:blue",
+                  label="Daily maximum probability (all cells)")
+        axis.scatter(observed_dates[event_day], event_probabilities, s=18, alpha=.7,
+                     color="tab:red", edgecolors="none", zorder=3,
+                     label=f"Observed large-fire cell-days (n={len(event_probabilities):,})")
+        axis.set(xlim=(start, end), xlabel="Date", ylabel="Large-fire probability (log scale)",
+                 title=f"{model_name}: {start:%Y-%m-%d} to {end:%Y-%m-%d}")
+        axis.set_yscale("log", nonpositive="mask")
+        axis.set_ylim(lower, 1.)
+        axis.yaxis.set_major_locator(LogLocator(base=10, numticks=12))
+        axis.yaxis.set_major_formatter(FuncFormatter(
+            lambda value, _: np.format_float_positional(value * 100, precision=6, fractional=False, trim="-") + "%"))
+        axis.yaxis.set_minor_formatter(NullFormatter())
+        axis.xaxis.set_major_locator(mdates.MonthLocator())
+        axis.xaxis.set_major_formatter(mdates.DateFormatter("%b"))
+        axis.grid(alpha=.2)
+        axis.legend(loc="best")
+        figure.supxlabel(
+            f"{len(observed_dates):,}/{len(calendar):,} dates available; omitted dates remain gaps. "
+            "Training probabilities are in-sample; validation/test are held out."
+            + (f" Zero probabilities not shown: {int((maxima == 0).sum())} daily maxima, "
+               f"{int((event_probabilities == 0).sum())} events."
+               if (maxima == 0).any() or (event_probabilities == 0).any() else ""), fontsize=9)
+        path = output_dir / f"{model_name}_ranking_{year}_{year + 1}.png"
+        temporary = path.with_suffix(".partial.png")
+        try:
+            figure.savefig(temporary, dpi=160, format="png")
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
+            figure.clear()
+        outputs.append(path)
+    LOGGER.info("Saved %s September-August ranking plots for %s under %s", len(outputs), model_name, output_dir)
+    return outputs
+
+
+def _legacy_decision_fields(names):
+    """Identify obsolete decision fields when updating existing result files."""
+    metrics = {"predicted_positive", "tn", "fp", "fn", "tp", "precision", "recall", "specificity", "f1", "accuracy"}
+    return [name for name in names if name in metrics
+            or any(word in name.lower() for word in ("flag", "cost", "threshold"))]
+
+
+def refresh_evaluation(model_name, input_path=None, output_dir=None):
+    """Reevaluate saved probabilities and replace obsolete decision metadata, without fitting."""
+    if model_name not in {"baseline", "randomforest", "xgboost"}:
+        raise ValueError(f"Unknown model: {model_name}")
+    input_path = Path(input_path) if input_path is not None else config.INPUT_DATA_DIR / config.CLEAN_MERGED_FILENAME
+    output_dir = Path(output_dir) if output_dir is not None else config.OUTPUTS_DIR / model_name
+    if any(output_dir.resolve().is_relative_to(path.resolve()) for path in
+           (config.RAW_DATA_DIR, config.PROCESSED_DATA_DIR, config.CLEAN_DATA_DIR, config.INPUT_DATA_DIR)):
+        raise ValueError("Model outputs must be separate from source data directories")
+    probability_path = output_dir / f"{model_name}_probabilities.nc"
+    performance_path = output_dir / f"{model_name}_performance.csv"
+    old_performance = pd.read_csv(performance_path, float_precision="round_trip")
+    legacy = _legacy_decision_fields(old_performance)
+    old_performance = old_performance.drop(columns=legacy).set_index("partition")
+    if not old_performance.index.is_unique:
+        raise ValueError("Saved performance must contain one row per partition")
+    with xr.open_dataset(input_path) as source, xr.open_dataset(probability_path) as saved:
+        for name in ("time", "cell", "lat", "lon", "partition"):
+            if name not in source or name not in saved or not source[name].equals(saved[name]):
+                raise ValueError(f"Saved probability coordinates differ from model inputs: {name}")
+        if saved.large_fire_probability.dims != ("time", "cell"):
+            raise ValueError("Saved probabilities must have dimensions (time, cell)")
+        dates = pd.DatetimeIndex(source.time.values)
+        labels = source.partition.values
+        partitions = list(dict.fromkeys(labels))
+        if set(partitions) != set(old_performance.index):
+            raise ValueError("Saved performance partitions differ from model inputs")
+        for partition in partitions:
+            if not dates[labels == partition].equals(partition_dates()[partition]):
+                raise ValueError(f"Model input dates differ from the configured {partition} partition")
+        target = source[config.FIRE_OUTPUT_COLUMNS[-1]]
+        if target.dims != ("time", "cell"):
+            raise ValueError("Evaluation target must have dimensions (time, cell)")
+        outcomes = target.values.copy()
+        probabilities = saved.large_fire_probability.values.copy()
+        legacy = _legacy_decision_fields(saved.attrs)
+        metadata = {name: value for name, value in saved.attrs.items() if name not in legacy}
+        title = metadata.pop("title", f"{model_name} fitted cell-day probabilities")
+    metrics_rows, curves, partition_probabilities = [], {}, {}
+    for partition in partitions:
+        positions = labels == partition
+        y, p = outcomes[positions].reshape(-1), probabilities[positions].reshape(-1)
+        metrics, curves[partition] = partition_performance(y, p, partition)
+        row = old_performance.loc[partition].to_dict()
+        metrics_rows.append({"partition": partition, **row, **metrics})
+        partition_probabilities[partition] = p
+    performance = pd.DataFrame(metrics_rows)
+    updates = [(performance, performance_path)]
+    for path in output_dir.glob("*.csv"):
+        if path == performance_path:
+            continue
+        table = pd.read_csv(path, float_precision="round_trip")
+        legacy = _legacy_decision_fields(table)
+        if legacy:
+            table = table.drop(columns=legacy)
+            updates.append((table, path))
+    export_probabilities(input_path, partition_probabilities, probability_path, metadata, title=title, model_name=model_name)
+    for table, path in updates:
+        temporary = path.with_suffix(".partial.csv")
+        try:
+            table.to_csv(temporary, index=False, encoding="utf-8")
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
+    save_roc(performance, curves, f"{model_name}: predicted probabilities",
+             output_dir / f"{model_name}_performance.png")
+    LOGGER.info("Refreshed %s probability metrics and ROC curves", model_name)
+    return performance
 
 
 def run_classifier(input_path=None, binning_path=None, output_dir=None):
@@ -396,8 +549,8 @@ def run_classifier(input_path=None, binning_path=None, output_dir=None):
 
 
 def export_probabilities(input_path, partition_probabilities, output_path, metadata,
-                         title="WoE L2 logistic regression fitted cell-day probabilities"):
-    """Save fitted probabilities on the input time/cell grid without predictors."""
+                         title="WoE L2 logistic regression fitted cell-day probabilities", model_name="baseline"):
+    """Save fitted probabilities on the grid without predictors or decisions."""
     output_path = Path(output_path)
     if any(output_path.resolve().is_relative_to(path.resolve()) for path in
            (config.RAW_DATA_DIR, config.PROCESSED_DATA_DIR, config.CLEAN_DATA_DIR, config.INPUT_DATA_DIR)):
@@ -442,6 +595,7 @@ def export_probabilities(input_path, partition_probabilities, output_path, metad
         dataset.close()
         temporary.unlink(missing_ok=True)
     LOGGER.info("Saved fitted cell-day probabilities to %s", output_path)
+    export_ranking_plots(input_path, output_path, model_name, output_path.parent)
     return output_path
 
 
@@ -557,7 +711,7 @@ def export_shap(model, features, names, output_dir, metadata):
 
 
 def evaluate_classifier(model, cv, names, input_path, bins, output_dir, training_data=None):
-    """Choose the training-cost threshold, then evaluate all partitions and export."""
+    """Evaluate probabilities in all partitions and export model summaries."""
     output_dir = Path(output_dir)
     if any(output_dir.resolve().is_relative_to(path.resolve()) for path in
            (config.RAW_DATA_DIR, config.PROCESSED_DATA_DIR, config.CLEAN_DATA_DIR, config.INPUT_DATA_DIR)):
@@ -572,9 +726,6 @@ def evaluate_classifier(model, cv, names, input_path, bins, output_dir, training
         x_train, y_train, coverage = training_data
     with threadpool_limits(limits=1):
         training_probabilities = model.predict_proba(x_train)[:, 1]
-    threshold_info = optimize_threshold(y_train, training_probabilities)
-    threshold = threshold_info["probability_threshold"]
-    LOGGER.info("Training-cost-optimal threshold=%.12g; total cost=%g", threshold, threshold_info["threshold_training_cost"])
     fit_metadata = {"fit_partition": "training", **{f"training_{name}": value for name, value in coverage.items()}}
     best = cv.loc[cv.C.eq(model.C)].iloc[0]
     common = {"C": model.C, "inverse_C": 1 / model.C, "penalty": "l2", "encoding": "existing_training_woe",
@@ -582,8 +733,7 @@ def evaluate_classifier(model, cv, names, input_path, bins, output_dir, training
               "cv_folds": config.BASELINE_CV_FOLDS, "random_seed": config.RANDOM_SEED,
               "cv_mean_roc_auc": best.mean_roc_auc, "cv_std_roc_auc": best.std_roc_auc,
               "cv_scope": "Shuffled stratified training rows; fixed full-training binning and variable selection",
-              **fit_metadata, **threshold_info,
-              **{"cost_" + name: cost for name, cost in config.BASELINE_CONFUSION_COSTS.items()}}
+              **fit_metadata}
     coefficients = pd.DataFrame({"variable": ["intercept", *names],
                                  "coefficient": np.r_[model.intercept_, model.coef_[0]]})
     coefficients["odds_ratio"] = np.exp(coefficients.coefficient)
@@ -601,7 +751,7 @@ def evaluate_classifier(model, cv, names, input_path, bins, output_dir, training
             del frame
             with threadpool_limits(limits=1):
                 probabilities = model.predict_proba(x)[:, 1]
-        metrics, curve = partition_performance(y, probabilities, partition, threshold)
+        metrics, curve = partition_performance(y, probabilities, partition)
         metrics.update(common)
         metrics.update({"start": metadata["start"], "end": metadata["end"],
                         "evaluation": "in_sample" if partition == "training" else "held_out",
@@ -609,8 +759,8 @@ def evaluate_classifier(model, cv, names, input_path, bins, output_dir, training
         performance.append(metrics)
         curves[partition] = curve
         partition_probabilities[partition] = probabilities
-        LOGGER.info("%s: ROC-AUC=%.6f; TN=%s FP=%s FN=%s TP=%s", partition, metrics["roc_auc"],
-                    metrics["tn"], metrics["fp"], metrics["fn"], metrics["tp"])
+        LOGGER.info("%s: ROC-AUC=%.6f; log loss=%.6f; Brier score=%.6f", partition,
+                    metrics["roc_auc"], metrics["log_loss"], metrics["brier_score"])
     performance = pd.DataFrame(performance)
     output_dir.mkdir(parents=True, exist_ok=True)
     export_probabilities(input_path, partition_probabilities,
@@ -625,34 +775,9 @@ def evaluate_classifier(model, cv, names, input_path, bins, output_dir, training
         finally:
             temporary.unlink(missing_ok=True)
 
-    from matplotlib.figure import Figure
-    from matplotlib.backends.backend_agg import FigureCanvasAgg
-
-    figure = Figure(figsize=(8, 7), layout="constrained")
-    FigureCanvasAgg(figure)
-    axis = figure.subplots()
-    for row in performance.itertuples():
-        curve = curves[row.partition]
-        if curve is not None:
-            label = "Training (in-sample)" if row.partition == "training" else row.partition.capitalize()
-            line, = axis.plot(*curve, linewidth=2, label=f"{label}: AUC = {row.roc_auc:.4f}")
-            false_positive_rate = row.fp / (row.fp + row.tn) if row.fp + row.tn else 0.
-            axis.scatter(false_positive_rate, row.recall, s=65, color=line.get_color(),
-                         edgecolors="white", linewidths=.8, zorder=4, clip_on=False)
-    axis.scatter([], [], s=65, color="black", edgecolors="white", label=f"Cost threshold = {threshold:.6g}")
-    axis.plot([0, 1], [0, 1], linestyle="--", color="gray", linewidth=1, label="Chance")
-    axis.set(xlim=(0, 1), ylim=(0, 1.01), xlabel="False positive rate", ylabel="True positive rate",
-             title=f"L2 logistic regression on selected WoE predictors\nC = {model.C:g}; {config.BASELINE_CV_FOLDS}-fold training CV AUC = {best.mean_roc_auc:.4f}\nDots: minimum-cost threshold selected on training predictions")
-    axis.legend(loc="lower right")
-    axis.grid(alpha=.2)
-    path = output_dir / config.BASELINE_ROC_PATH.name
-    temporary = path.with_suffix(".partial.png")
-    try:
-        figure.savefig(temporary, dpi=160, format="png")
-        temporary.replace(path)
-    finally:
-        temporary.unlink(missing_ok=True)
-        figure.clear()
+    save_roc(performance, curves,
+             f"L2 logistic regression on selected WoE predictors\nC = {model.C:g}; {config.BASELINE_CV_FOLDS}-fold training CV AUC = {best.mean_roc_auc:.4f}",
+             output_dir / config.BASELINE_ROC_PATH.name)
     export_shap(model, x_train, names, output_dir, common)
     LOGGER.info("Saved baseline coefficients, performance, ROC plot, probabilities, and SHAP importance under %s", output_dir)
     return coefficients, performance
@@ -661,7 +786,7 @@ def evaluate_classifier(model, cv, names, input_path, bins, output_dir, training
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--fit", action="store_true", help="Fit the selected-input L2 logistic regression instead of generating bins")
-    parser.add_argument("--input", type=Path, help="Default: data/inputs/merged.nc with --fit; data/clean/merged.nc for binning")
+    parser.add_argument("--input", type=Path, help="Default: data/inputs/cwfis/merged.nc with --fit; data/clean/cwfis/merged.nc for binning")
     parser.add_argument("--output", type=Path, default=config.BINNING_OUTPUT_PATH)
     parser.add_argument("--binning", type=Path, default=config.BINNING_OUTPUT_PATH)
     parser.add_argument("--output-dir", type=Path, default=config.BASELINE_OUTPUTS_DIR)

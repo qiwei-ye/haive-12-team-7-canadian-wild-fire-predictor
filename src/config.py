@@ -16,10 +16,11 @@ CLIMATE_DATA_DIR = RAW_DATA_DIR / "climate"
 FIRE_DATA_DIR = RAW_DATA_DIR / "fire"
 GEOLOGICAL_DATA_DIR = RAW_DATA_DIR / "geological"
 PROCESSED_DATA_DIR = DATA_DIR / "processed"
-CLEAN_DATA_DIR = DATA_DIR / "clean"
-INPUT_DATA_DIR = DATA_DIR / "inputs"
+# Existing merge/model defaults use CWFIS; CIFFC has separate reserved folders.
+CLEAN_DATA_DIR = DATA_DIR / "clean" / "cwfis"
+INPUT_DATA_DIR = DATA_DIR / "inputs" / "cwfis"
 CLEAN_MERGED_FILENAME = "merged.nc"
-OUTPUTS_DIR = PROJECT_ROOT / "outputs"
+OUTPUTS_DIR = PROJECT_ROOT / "outputs" / "cwfis"
 BASELINE_OUTPUTS_DIR = OUTPUTS_DIR / "baseline"
 RANDOM_FOREST_OUTPUTS_DIR = OUTPUTS_DIR / "randomforest"
 XGBOOST_OUTPUTS_DIR = OUTPUTS_DIR / "xgboost"
@@ -101,8 +102,130 @@ CANSIPS_PRECIPITATION_HOURS = 24
 # Bound memory use without changing the source or target data resolutions.
 PROCESSING_TIME_CHUNK = 32
 
-# CWFIS supplies fire records; matched NWT records supply dates and missing areas.
+# CIFFC event preprocessing retains first-known and first-large observations.
 LARGE_FIRE_THRESHOLD_HA = 1_000
+FIRE_EVENT_COLUMNS = ("fire_id", "latitude", "longitude", "date", "is_large", "became_large")
+FIRE_EVENT_SOURCE = {
+    "relative_path": "CIFFC/ciffc_timeseries_2020_2026.csv",
+    "output_filename": "ciffc.csv",
+    "columns": {
+        "id": "version_id",
+        "national_fire_id": "fire_id", "latitude": "latitude", "longitude": "longitude",
+        "record_start": "date", "fire_size": "size_ha",
+    },
+}
+
+# Reviewed source-version identity/location repairs; see processed/fire/README.md.
+# Each entry is (expected source fire ID, record_start, latitude, longitude,
+# resolved fire ID). None excludes a reviewed version. Dates, sizes and points
+# are never overwritten; affected identities are resolved before event selection.
+FIRE_EVENT_VERSION_RESOLUTIONS = {
+    215383: (
+        "2021_MB_MB-WE029", "2021-07-10T14:29:00", 54.415, -101.907, None,
+    ),
+    244637: (
+        "2022_NT_FS028-22", "2022-08-17T02:29:00", 62.444, -121.37, None,
+    ),
+    245079: (
+        "2022_PC_2022BA33", "2022-08-21T23:29:00", 51.174, -115.495, "2022_PC_2022BA34",
+    ),
+    259293: (
+        "2023_MB_MB-EA055", "2023-06-11T14:34:00", 55.2792, -96.9242, None,
+    ),
+    271142: (
+        "2023_NT_ZF052-23", "2023-07-29T00:34:00", 60.9192, -116.942, None,
+    ),
+    275912: (
+        "2023_QC_628", "2023-07-13T20:34:00", 57.95, -67.4797, None,
+    ),
+    280960: (
+        "2023_PC_2023WAFU0", "2023-08-04T00:34:00", 64.9713, -121.584, "2023_PC_2023WAFU2",
+    ),
+    280961: (
+        "2023_PC_2023WAFU0", "2023-08-04T14:34:00", 66.0041, -121.723, "2023_PC_2023WAFU1",
+    ),
+    280962: (
+        "2023_PC_2023WAFU0", "2023-08-04T16:34:00", 64.9713, -121.584, "2023_PC_2023WAFU2",
+    ),
+    280963: (
+        "2023_PC_2023WAFU0", "2023-08-04T22:34:00", 66.0041, -121.723, "2023_PC_2023WAFU1",
+    ),
+    280964: (
+        "2023_PC_2023WAFU0", "2023-08-05T00:34:00", 64.9713, -121.584, "2023_PC_2023WAFU2",
+    ),
+    280965: (
+        "2023_PC_2023WAFU0", "2023-08-06T10:34:00", 66.0041, -121.723, "2023_PC_2023WAFU1",
+    ),
+    280966: (
+        "2023_PC_2023WAFU0", "2023-08-06T14:34:00", 64.9713, -121.584, "2023_PC_2023WAFU2",
+    ),
+    280967: (
+        "2023_PC_2023WAFU0", "2023-08-06T18:34:00", 66.0041, -121.723, "2023_PC_2023WAFU1",
+    ),
+    280968: (
+        "2023_PC_2023WAFU0", "2023-08-06T22:34:00", 64.9713, -121.584, "2023_PC_2023WAFU2",
+    ),
+    280969: (
+        "2023_PC_2023WAFU0", "2023-08-08T20:34:00", 66.0041, -121.723, "2023_PC_2023WAFU1",
+    ),
+    280970: (
+        "2023_PC_2023WAFU0", "2023-08-09T00:34:00", 64.9713, -121.584, "2023_PC_2023WAFU2",
+    ),
+    285728: (
+        "2023_SK_23LA-BED", "2023-08-05T20:34:00", 50.19, -104.91, None,
+    ),
+    307618: (
+        "2024_PC_2024WB12", "2024-03-25T12:34:00", 60.457, -113.851, None,
+    ),
+    307620: (
+        "2024_PC_2024WB12", "2024-03-26T12:34:00", 60.457, -113.851, None,
+    ),
+    307624: (
+        "2024_PC_2024WB3", "2024-03-25T12:34:00", 58.96, -113.29, None,
+    ),
+    307626: (
+        "2024_PC_2024WB3", "2024-03-26T12:34:00", 58.96, -113.29, None,
+    ),
+    313936: (
+        "2024_QC_173", "2024-06-06T10:34:00", 52.036, -68.966, None,
+    ),
+    313937: (
+        "2024_QC_173", "2024-06-09T22:35:00", 52.036, -68.966, None,
+    ),
+    314055: (
+        "2024_QC_196", "2024-06-10T23:29:00", 55.773, -74.13, "2024_QC_195",
+    ),
+    337534: (
+        "2024_MB_MB-NO154", "2024-11-20T20:29:00", 58.324, -99.765, None,
+    ),
+    337535: (
+        "2024_MB_MB-NO154", "2024-11-21T14:29:00", 58.324, -99.765, None,
+    ),
+    2955550: (
+        "2025_MB_MB-NO002", "2025-05-08T13:45:00", 53.8, -57.5667, None,
+    ),
+    5153239: (
+        "2025_ON_KEN_FIRE_032", "2025-05-24T02:45:00", 49.1762, -93.9267, None,
+    ),
+    5197113: (
+        "2025_NT_SS036-25", "2025-09-25T00:45:00", 62.65, -113.5667, None,
+    ),
+    16599262: (
+        "2026_NT_ZF012-26", "2026-06-26T22:45:00", 65.5455, -118.1373, None,
+    ),
+    16710393: (
+        "2026_MB_MB-NO114", "2026-06-28T21:45:00", 58.6964, -93.6367, None,
+    ),
+    17257823: (
+        "2026_SK_26LA-BUDD", "2026-07-06T21:45:00", 50.067, -104.6595, None,
+    ),
+    18371824: (
+        "2026_NT_SS050-26", "2026-07-20T19:45:00", 61.032, -109.8518, None,
+    ),
+}
+
+# Legacy CWFIS artifacts remain the input to the existing clean merge/models.
+# Their schema and provenance are separate from the new CIFFC event output.
 FIRE_OUTPUT_COLUMNS = (
     "fire_id", "latitude", "longitude", "report_date", "size_ha", "is_large_fire",
 )
@@ -189,9 +312,6 @@ BASELINE_C_GRID = tuple(10.0 ** exponent for exponent in range(-5, 6))
 BASELINE_SOLVER = "newton-cholesky"
 BASELINE_MAX_ITER = 1_000
 BASELINE_TOLERANCE = 1e-8
-# Cost per cell-day: rows are actual non-fire/fire, columns unflagged/flagged.
-# TN=unflagged/non-fire, FP=flagged/non-fire, FN=unflagged/fire, TP=flagged/fire.
-BASELINE_CONFUSION_COSTS = {"tn": 0, "fp": 1, "fn": 750, "tp": 50}
 BASELINE_COEFFICIENTS_PATH = BASELINE_OUTPUTS_DIR / "baseline_coefficients.csv"
 BASELINE_PERFORMANCE_PATH = BASELINE_OUTPUTS_DIR / "baseline_performance.csv"
 BASELINE_ROC_PATH = BASELINE_OUTPUTS_DIR / "baseline_performance.png"
@@ -204,7 +324,7 @@ SHAP_SAMPLE_ROWS = 5_000
 SHAP_BACKGROUND_ROWS = 100
 SHAP_CHUNK_ROWS = 128
 
-# Raw selected-feature tree models share the baseline CV folds and decision costs.
+# Raw selected-feature tree models share the baseline CV folds.
 # Parallelise trees within a fit; grid-search candidates/folds run sequentially.
 TREE_MODEL_N_JOBS = -1
 RANDOM_FOREST_PARAMETERS = {

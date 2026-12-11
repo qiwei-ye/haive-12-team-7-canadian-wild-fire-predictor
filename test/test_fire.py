@@ -1,12 +1,12 @@
-"""Small fire fixtures for report dates, area indicators, and CSV schemas."""
+"""CIFFC first-known/first-large event selection and fire-stage integration."""
 
-import json
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
+import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -14,259 +14,257 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src import config, data_fire
 
 
+def versions(rows):
+    result = pd.DataFrame(rows, columns=["fire_id", "date", "size_ha"])
+    result["latitude"] = 50.0
+    result["longitude"] = -100.0
+    return result
+
+
 class FireTests(unittest.TestCase):
-    def write_date_reference(self, raw, records):
-        path = raw / config.FIRE_DATE_REFERENCE["relative_path"]
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(records), encoding="utf-8")
-        return path
+    def test_three_histories_keep_only_initial_and_first_large_versions(self):
+        records = versions([
+            ("small", "2026-06-03T08:00:00", 900),
+            ("large", "2026-06-02T08:00:00", 500),
+            ("grow", "2026-06-04T08:00:00", 1100),
+            ("small", "2026-06-01T08:00:00", 0),
+            ("grow", "2026-06-01T08:00:00", 12),
+            ("large", "2026-06-01T08:00:00", 1000),
+            ("grow", "2026-06-02T08:00:00", 999.9),
+            ("large", "2026-06-03T08:00:00", 2000),
+            ("grow", "2026-06-03T08:00:00", 1000),
+            ("grow", "2026-06-05T08:00:00", 10),
+            ("grow", "2026-06-06T08:00:00", 2000),
+        ])
+        result = data_fire.standardize_records(records)
+        self.assertEqual(list(result.columns), list(config.FIRE_EVENT_COLUMNS))
+        self.assertEqual(len(result), 4)
+        self.assertEqual(result.groupby("fire_id").is_large.apply(list).to_dict(),
+                         {"grow": [0, 1], "large": [1], "small": [0]})
+        self.assertEqual(result.groupby("fire_id").became_large.apply(list).to_dict(),
+                         {"grow": [1, 0], "large": [0], "small": [0]})
+        growing = result[result.fire_id.eq("grow")]
+        self.assertEqual(growing.date.tolist(), ["2026-06-01", "2026-06-03"])
+        self.assertTrue(result.groupby("fire_id").size().le(2).all())
 
-    def test_nwt_dates_and_missing_areas_are_corrected_without_replacing_known_areas_or_locations(self):
+    def test_unknown_sizes_are_skipped_and_leading_unknown_is_not_small(self):
+        records = versions([
+            ("grow", "2026-06-01", -1),
+            ("grow", "2026-06-02", None),
+            ("grow", "2026-06-03", 0),
+            ("grow", "2026-06-04", -1),
+            ("grow", "2026-06-05", 1000),
+            ("large", "2026-06-01", ""),
+            ("large", "2026-06-02", 1000),
+            ("unknown", "2026-06-01", np.inf),
+            ("unknown", "2026-06-02", -1),
+        ])
+        with self.assertLogs(data_fire.LOGGER, level="WARNING") as messages:
+            result = data_fire.standardize_records(records)
+        self.assertIn("no known size", " ".join(messages.output))
+        growing = result[result.fire_id.eq("grow")]
+        self.assertEqual(growing.date.tolist(), ["2026-06-03", "2026-06-05"])
+        self.assertEqual(growing.is_large.tolist(), [0, 1])
+        self.assertEqual(growing.became_large.tolist(), [1, 0])
+        initially_large = result[result.fire_id.eq("large")]
+        self.assertEqual(initially_large.date.tolist(), ["2026-06-02"])
+        self.assertEqual(initially_large.is_large.tolist(), [1])
+        self.assertEqual(initially_large.became_large.tolist(), [0])
+        self.assertNotIn("unknown", result.fire_id.tolist())
+        self.assertFalse(result.isna().any().any())
+
+    def test_extinguished_versions_can_supply_first_large_observation(self):
+        records = versions([("fire", "2021-06-28", 30), ("fire", "2021-07-04", 60),
+                            ("fire", "2021-07-28", 1000), ("closed", "2021-08-01", 1200)])
+        records["stage_of_control_status"] = ["OC", "OC", "EX", "EX"]
+        result = data_fire.standardize_records(records)
+        fire = result[result.fire_id.eq("fire")]
+        self.assertEqual(fire.date.tolist(), ["2021-06-28", "2021-07-28"])
+        self.assertEqual(fire.is_large.tolist(), [0, 1])
+        self.assertEqual(fire.became_large.tolist(), [1, 0])
+        self.assertEqual(result.loc[result.fire_id.eq("closed"), "is_large"].tolist(), [1])
+
+    def test_intraday_transitions_keep_both_rows_and_their_own_coordinates(self):
+        records = versions([("fire", "2026-06-01T18:00:00", 1000),
+                            ("fire", "2026-06-01T06:00:00", 500)])
+        records["latitude"] = [51, 50]
+        records["longitude"] = [-101, -100]
+        result = data_fire.standardize_records(records)
+        self.assertEqual(result.date.tolist(), ["2026-06-01", "2026-06-01"])
+        self.assertEqual(result.is_large.tolist(), [0, 1])
+        self.assertEqual(result.became_large.tolist(), [1, 0])
+        self.assertEqual(result.latitude.tolist(), [50, 51])
+        self.assertEqual(result.longitude.tolist(), [-100, -101])
+
+    def test_date_filter_follows_global_selection_and_future_growth_labelling(self):
+        records = versions([
+            ("old", "2020-04-09", 12), ("grow", "2026-08-31T23:59:59", 1),
+            ("grow", "2026-09-03", 1000), ("late", "2026-12-03", 2),
+            ("carry_small", "2020-08-31", 1), ("carry_small", "2020-09-02", 2),
+            ("carry_small", "2020-09-03", 1000), ("carry_large", "2020-08-30", 1000),
+            ("carry_large", "2020-09-02", 2000), ("first_day", "2020-09-01T00:00:00", 0),
+        ])
+        result = data_fire.standardize_records(records)
+        self.assertEqual(result.date.tolist(), ["2020-09-01", "2020-09-03", "2026-08-31"])
+        self.assertEqual(result.fire_id.tolist(), ["first_day", "carry_small", "grow"])
+        self.assertEqual(result.is_large.tolist(), [0, 1, 0])
+        self.assertEqual(result.became_large.tolist(), [0, 0, 1])
+
+    def test_export_dates_come_from_configured_time_windows(self):
+        records = versions([("first", "2026-06-01", 1), ("inside", "2026-06-02", 1),
+                            ("last", "2026-06-05T23:59:59", 1), ("after", "2026-06-06", 1)])
+        windows = {"training_validation": ("2026-06-02", "2026-06-03"),
+                   "testing": ("2026-06-04", "2026-06-05")}
+        with patch.dict(config.TIME_WINDOWS, windows):
+            result = data_fire.standardize_records(records)
+        self.assertEqual(result.fire_id.tolist(), ["inside", "last"])
+        self.assertEqual(result.date.tolist(), ["2026-06-02", "2026-06-05"])
+
+    def test_threshold_comes_from_shared_configuration(self):
+        with patch.object(config, "LARGE_FIRE_THRESHOLD_HA", 50):
+            result = data_fire.standardize_records(versions([("fire", "2026-06-01", 49.9),
+                                                            ("fire", "2026-06-02", 50)]))
+        self.assertEqual(result.is_large.tolist(), [0, 1])
+        self.assertEqual(result.became_large.tolist(), [1, 0])
+
+    def test_invalid_source_version_is_skipped_without_backdating_a_corrected_point(self):
+        records = versions([("reviewed", "2026-06-01", 10), ("reviewed", "2026-06-02", 10),
+                            ("reviewed", "2026-06-03", 1000)])
+        records["version_id"] = [10, 11, 12]
+        records["latitude"] = [50, 51, 51]
+        rules = {10: ("reviewed", "2026-06-01T00:00:00", 50, -100, None)}
+        with patch.object(config, "FIRE_EVENT_VERSION_RESOLUTIONS", rules):
+            result = data_fire.standardize_records(records)
+        self.assertEqual(result.date.tolist(), ["2026-06-02", "2026-06-03"])
+        self.assertEqual(result.latitude.tolist(), [51, 51])
+        self.assertEqual(result.became_large.tolist(), [1, 0])
+
+    def test_shared_alias_is_resolved_to_existing_incidents_before_growth_labelling(self):
+        records = versions([("alias", "2026-06-01", 15), ("alias", "2026-06-02", 2000),
+                            ("small", "2026-06-03", 15), ("large", "2026-06-03", 3000)])
+        records["version_id"] = [10, 11, 12, 13]
+        records["latitude"] = [50, 60, 50, 60]
+        rules = {10: ("alias", "2026-06-01T00:00:00", 50, -100, "small"),
+                 11: ("alias", "2026-06-02T00:00:00", 60, -100, "large")}
+        with patch.object(config, "FIRE_EVENT_VERSION_RESOLUTIONS", rules):
+            result = data_fire.standardize_records(records)
+        self.assertEqual(result.fire_id.tolist(), ["small", "large"])
+        self.assertEqual(result.date.tolist(), ["2026-06-01", "2026-06-02"])
+        self.assertEqual(result.latitude.tolist(), [50, 60])
+        self.assertEqual(result.became_large.tolist(), [0, 0])
+
+    def test_incompatible_early_episode_is_excluded_without_a_false_growth_link(self):
+        records = versions([("shared", "2026-05-01", 5), ("shared", "2026-05-02", 5),
+                            ("shared", "2026-06-01", 10),
+                            ("shared", "2026-06-02", 1000)])
+        records["version_id"] = [10, 11, 12, 13]
+        records["latitude"] = [50, 50, 60, 60]
+        rules = {10: ("shared", "2026-05-01T00:00:00", 50, -100, None),
+                 11: ("shared", "2026-05-02T00:00:00", 50, -100, None)}
+        with patch.object(config, "FIRE_EVENT_VERSION_RESOLUTIONS", rules):
+            result = data_fire.standardize_records(records)
+        self.assertEqual(result.fire_id.tolist(), ["shared", "shared"])
+        self.assertEqual(result.date.tolist(), ["2026-06-01", "2026-06-02"])
+        self.assertEqual(result.latitude.tolist(), [60, 60])
+        self.assertEqual(result.became_large.tolist(), [1, 0])
+
+    def test_reviewed_resolutions_require_version_ids_and_matching_source_metadata(self):
+        records = versions([("reviewed", "2026-06-01", 10)])
+        rules = {10: ("reviewed", "2026-06-01T00:00:00", 50, -100, None)}
+        with patch.object(config, "FIRE_EVENT_VERSION_RESOLUTIONS", rules):
+            with self.assertRaisesRegex(ValueError, "version IDs are required"):
+                data_fire.standardize_records(records)
+            records["version_id"] = [10]
+            records["latitude"] = 51
+            with self.assertRaisesRegex(ValueError, "source signature"):
+                data_fire.standardize_records(records)
+
+    def test_invalid_dates_identifiers_and_ambiguous_versions_fail(self):
+        for field, value, message in (("date", "invalid", "record_start"),
+                                       ("fire_id", " ", "identifiers")):
+            with self.subTest(field=field):
+                records = versions([("fire", "2026-06-01", 1000)])
+                records.loc[0, field] = value
+                with self.assertRaisesRegex(ValueError, message):
+                    data_fire.standardize_records(records)
+        records = versions([("fire", "2026-06-01T12:00:00", 10),
+                            ("fire", "2026-06-01T12:00:00", 1000)])
+        with self.assertRaisesRegex(ValueError, "Duplicate CIFFC versions"):
+            data_fire.standardize_records(records)
+
+    def test_empty_unknown_only_and_small_only_inputs_have_no_fabricated_growth(self):
+        empty = data_fire.standardize_records(versions([]))
+        self.assertTrue(empty.empty)
+        self.assertEqual(list(empty.columns), list(config.FIRE_EVENT_COLUMNS))
+        with self.assertLogs(data_fire.LOGGER, level="WARNING"):
+            result = data_fire.standardize_records(versions([("fire", "2026-06-01", None)]))
+        self.assertTrue(result.empty)
+        small_only = data_fire.standardize_records(versions([("small", "2026-06-01", 10),
+                                                             ("small", "2026-06-02", 20)]))
+        self.assertEqual(small_only.is_large.tolist(), [0])
+        self.assertEqual(small_only.became_large.tolist(), [0])
+
+    def test_missing_columns_are_reported_and_invalid_coordinates_remain_unknown(self):
+        records = versions([("fire", "2026-06-01", 1000)])
+        with self.assertRaisesRegex(ValueError, "latitude"):
+            data_fire.standardize_records(records.drop(columns="latitude"))
+        records.loc[0, "latitude"] = 999
+        with self.assertLogs(data_fire.LOGGER, level="WARNING"):
+            result = data_fire.standardize_records(records)
+        self.assertTrue(pd.isna(result.latitude.iloc[0]))
+        self.assertEqual(result.is_large.tolist(), [1])
+
+    def test_preprocess_reads_ciffc_versions_and_writes_exact_six_column_csv(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
-            raw = root / "raw"
-            source = raw / "CWFIS" / "reported_fires_2026_latest.csv"
+            raw = root / "raw" / "fire"
+            source = raw / config.FIRE_EVENT_SOURCE["relative_path"]
             source.parent.mkdir(parents=True)
-            identifiers = ["2026_NT_SS001-26", "2026_NT_SS002-26", "2026_NT_SS003-26",
-                           "2026_NT_SS004-26", "2023_AB_SS001-26", "2026_NT_NO_MATCH"]
             pd.DataFrame({
-                "national_fire_id": identifiers, "latitude": [50] * 6, "longitude": [-100] * 6,
-                "situation_report_date": ["2026-01-01"] * 3 + ["2026-06-02", "2023-01-01", "2026-01-01"],
-                "fire_size": [1000, 0.1, -1, 13, 1100, 5],
+                "id": [1, 2, 3, 4],
+                "national_fire_id": ["2026_NT_fire"] * 4,
+                "latitude": [60] * 4, "longitude": [-115] * 4,
+                "record_start": ["2026-06-03T10:00:00", "2026-06-01T10:00:00",
+                                 "2026-06-02T10:00:00", "2026-06-04T10:00:00"],
+                "fire_size": [1000, 0, -1, 2000],
+                "situation_report_date": ["2026-01-01"] * 4,
+                "stage_of_control_status": ["EX"] * 4,
             }).to_csv(source, index=False)
-            reference = self.write_date_reference(raw, [
-                {"title": f"SS00{i}-26", "estimatedstart": start, "discoverydate": discovery,
-                 "latitude": 50.00002, "longitude": -99.99998, "currentsize": 0}
-                for i, start, discovery in [(1, "2026-07-01T23:30:00", "2026-07-01T23:30:00"),
-                                             (2, "2026-09-11T11:00:00", "2026-09-11T11:00:00"),
-                                             (3, "2026-07-23T15:09:00", "2026-08-13T15:09:00"),
-                                             (4, "2026-07-16T15:00:00", "2026-07-16T15:00:00")]
-            ])
-            originals = {path: path.read_bytes() for path in (source, reference)}
-            with patch.object(config, "FIRE_DATA_DIR", raw), self.assertLogs(level="WARNING"):
-                outputs = data_fire.preprocess(root / "processed")
-            result = pd.read_csv(outputs[0]).set_index("fire_id")
-            self.assertEqual(len(result), 5)
-            self.assertNotIn(identifiers[1], result.index)
-            self.assertEqual(result.loc[identifiers[0], "report_date"], "2026-07-01")
-            self.assertEqual(result.loc[identifiers[0], "size_ha"], 1000)
-            self.assertEqual(result.loc[identifiers[0], "is_large_fire"], 1)
-            self.assertEqual(result.loc[identifiers[2], "report_date"], "2026-07-23")
-            self.assertEqual(result.loc[identifiers[2], "size_ha"], 0)
-            self.assertEqual(result.loc[identifiers[2], "is_large_fire"], 0)
-            self.assertEqual(result.loc[identifiers[3], "report_date"], "2026-06-02")
-            self.assertEqual(result.loc[identifiers[4], "report_date"], "2023-01-01")
-            self.assertEqual(result.loc[identifiers[5], "report_date"], "2026-01-01")
-            self.assertTrue(result.latitude.eq(50).all())
-            self.assertTrue(result.longitude.eq(-100).all())
-            self.assertEqual(list(outputs[0].parent.iterdir()), outputs)
-            for path, expected in originals.items():
-                self.assertEqual(path.read_bytes(), expected)
-
-    def test_nwt_area_fallback_accepts_published_sizes_only_for_exact_matches(self):
-        identifiers = [f"2026_NT_SS00{i}-26" for i in range(1, 9)]
-        records = pd.DataFrame({
-            "fire_id": [*identifiers, "2026_AB_SS001-26", "2026_NT_NO_MATCH"],
-            "report_date": ["2026-07-01"] * 10,
-            "latitude": [50] * 10, "longitude": [-100] * 10,
-            "size_ha": [12, -1, None, -1, -1, -1, -1, -1, -1, -1],
-        })
-        original = records.copy(deep=True)
-        reference = [{"title": identifier.removeprefix("2026_NT_"),
-                      "latitude": 50, "longitude": -100, "currentsize": size}
-                     for identifier, size in zip(identifiers, [0, 0, 1500, None, False, -1, "inf", "unavailable"])]
-        with TemporaryDirectory() as directory:
-            raw = Path(directory)
-            path = self.write_date_reference(raw, reference)
-            source_bytes = path.read_bytes()
+            original = source.read_bytes()
+            legacy = root / "processed" / "fire" / "cwfis.csv"
+            legacy.parent.mkdir(parents=True)
+            legacy.write_text("legacy snapshot\n", encoding="utf-8")
             with patch.object(config, "FIRE_DATA_DIR", raw):
-                result = data_fire.standardize_records(data_fire.fill_missing_fire_areas(records))
-            self.assertEqual(result.size_ha.iloc[:3].tolist(), [12, 0, 1500])
-            self.assertEqual(result.is_large_fire.iloc[:3].tolist(), [0, 0, 1])
-            self.assertTrue(result.size_ha.iloc[3:].isna().all())
-            self.assertTrue(result.is_large_fire.iloc[3:].isna().all())
-            self.assertEqual(path.read_bytes(), source_bytes)
-        pd.testing.assert_frame_equal(records, original)
+                outputs = data_fire.preprocess(root / "processed")
+            target = root / "processed" / "fire" / "ciffc.csv"
+            self.assertEqual(outputs, [target])
+            actual = pd.read_csv(target)
+            self.assertEqual(actual.columns.tolist(), list(config.FIRE_EVENT_COLUMNS))
+            self.assertEqual(actual.date.tolist(), ["2026-06-01", "2026-06-03"])
+            self.assertEqual(actual.is_large.tolist(), [0, 1])
+            self.assertEqual(actual.became_large.tolist(), [1, 0])
+            self.assertEqual(source.read_bytes(), original)
+            self.assertEqual(legacy.read_text(encoding="utf-8"), "legacy snapshot\n")
+            self.assertFalse(target.with_suffix(".partial.csv").exists())
 
-    def test_nwt_area_fallback_rejects_coordinate_disagreement_and_missing_fields(self):
-        records = pd.DataFrame({"fire_id": ["2026_NT_SS001-26"], "report_date": ["2026-07-01"],
-                                "latitude": [50], "longitude": [-100], "size_ha": [-1]})
-        valid = {"title": "SS001-26", "latitude": 50, "longitude": -100, "currentsize": 0}
-        cases = [([valid, dict(valid)], "duplicate NWT"),
-                 ([dict(valid, longitude=-101)], "coordinates disagree"),
-                 ([{key: value for key, value in valid.items() if key != "currentsize"}], "fields are missing")]
-        for reference, message in cases:
-            with self.subTest(message=message), TemporaryDirectory() as directory:
-                raw = Path(directory)
-                self.write_date_reference(raw, reference)
-                with patch.object(config, "FIRE_DATA_DIR", raw), self.assertRaisesRegex(ValueError, message):
-                    data_fire.fill_missing_fire_areas(records)
-
-    def test_nwt_reference_validation_rejects_ambiguous_dates_ids_and_coordinates(self):
-        valid = {"title": "SS001-26", "estimatedstart": "2026-07-01", "discoverydate": "2026-07-01",
-                 "latitude": 50, "longitude": -100}
-        records = pd.DataFrame({"fire_id": ["2026_NT_SS001-26"], "report_date": ["2026-01-01"],
-                                "latitude": [50], "longitude": [-100], "size_ha": [1000]})
-        cases = [([valid, dict(valid)], "duplicate NWT"),
-                 ([dict(valid, estimatedstart=False)], "invalid matched NWT"),
-                 ([dict(valid, estimatedstart="2026-02-30")], "invalid matched NWT"),
-                 ([dict(valid, latitude=51)], "coordinates disagree"),
-                 ([{key: value for key, value in valid.items() if key != "estimatedstart"}], "fields are missing")]
-        for reference_records, message in cases:
-            with self.subTest(message=message), TemporaryDirectory() as directory:
-                raw = Path(directory)
-                self.write_date_reference(raw, reference_records)
-                original = records.copy(deep=True)
-                with patch.object(config, "FIRE_DATA_DIR", raw), self.assertRaisesRegex(ValueError, message):
-                    data_fire.correct_january_1_dates(records)
-                pd.testing.assert_frame_equal(records, original)
-
-    def test_required_nwt_reference_missing_fails_without_creating_processed_files(self):
+    def test_missing_source_is_reported_without_writing_outputs(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
-            source = root / "raw" / "CWFIS" / "reported_fires_2026_latest.csv"
-            source.parent.mkdir(parents=True)
-            pd.DataFrame({"national_fire_id": ["2026_NT_SS001-26"], "latitude": [50], "longitude": [-100],
-                          "situation_report_date": ["2026-01-01"], "fire_size": [1000]}).to_csv(source, index=False)
-            with patch.object(config, "FIRE_DATA_DIR", root / "raw"), self.assertRaises(FileNotFoundError):
-                data_fire.preprocess(root / "processed")
+            with patch.object(config, "FIRE_DATA_DIR", root / "missing"), \
+                    self.assertLogs(data_fire.LOGGER, level="WARNING") as messages:
+                result = data_fire.preprocess(root / "processed")
+            self.assertEqual(result, [])
+            self.assertIn("Missing CIFFC fire input", " ".join(messages.output))
             self.assertFalse((root / "processed").exists())
 
-    def test_configured_cell_exclusions_preserve_other_and_unknown_locations(self):
-        from src.preprocessing import cell_ids
-        identifier = int(cell_ids([50.2], [-99.8])[0])
-        records = pd.DataFrame({
-            "fire_id": ["excluded", "retained", "unknown"],
-            "latitude": [50.2, 51.2, None], "longitude": [-99.8, -98.8, None],
-            "report_date": [config.TEST_END_DATE] * 3, "size_ha": [1000] * 3,
-        })
-        with patch.object(config, "EXCLUDED_CELL_IDS", (identifier,)):
-            result = data_fire.standardize_records(records)
-        self.assertEqual(result.fire_id.tolist(), ["retained", "unknown"])
-        self.assertTrue(pd.isna(result.latitude.iloc[-1]))
-
-    def test_threshold_is_inclusive_and_missing_area_stays_unknown(self):
-        records = pd.DataFrame({
-            "fire_id": ["001", "NA", "003", "004", "005", "006", "007"],
-            "latitude": [50] * 7, "longitude": [-100] * 7,
-            "report_date": [config.TIME_WINDOWS["testing"][1] + "T12:30:00"] * 7,
-            "size_ha": ["999.9", "1000", "1000.1", "0", "-1", "", "inf"],
-        })
-        actual = data_fire.standardize_records(records)
-        self.assertEqual(list(actual.columns), list(config.FIRE_OUTPUT_COLUMNS))
-        self.assertEqual(actual.is_large_fire.iloc[:4].tolist(), [0, 1, 1, 0])
-        self.assertTrue(actual.is_large_fire.iloc[4:].isna().all())
-        self.assertTrue(actual.size_ha.iloc[4:].isna().all())
-        self.assertEqual(actual.fire_id.iloc[:2].tolist(), ["001", "NA"])
-
-    def test_inclusive_date_filter_uses_report_dates_without_status_substitution(self):
-        records = pd.DataFrame({
-            "fire_id": ["same"] * 7, "latitude": [50] * 7, "longitude": [-100] * 7,
-            "report_date": ["2017-08-31T22:32:00", "2017-09-01T00:00:00", "2023-05-25T18:20:00",
-                            "2026-08-31T23:30:00-07:00", "2026-09-01T00:00:00", "", "2026-02-30T01:00:00"],
-            "status_date": ["2026-05-27T18:50:00"] * 7, "size_ha": [1000] * 7,
-        })
-        original = records.copy(deep=True)
-        actual = data_fire.standardize_records(records)
-        self.assertEqual(actual.report_date.tolist(), ["2017-09-01", "2023-05-25", "2026-08-31"])
-        self.assertNotIn("status_date", actual)
-        self.assertEqual(actual.fire_id.tolist(), ["same"] * 3)
-        pd.testing.assert_frame_equal(records, original)
-
-    def test_invalid_coordinates_are_missing_without_guessing_locations(self):
-        records = pd.DataFrame({"fire_id": ["1", "2"], "latitude": ["-115.667", "50"],
-                                "longitude": ["-5617700", "-100"], "report_date": ["2026-08-31"] * 2,
-                                "size_ha": [1000, 1000]})
-        actual = data_fire.standardize_records(records)
-        self.assertTrue(pd.isna(actual.latitude.iloc[0]))
-        self.assertTrue(pd.isna(actual.longitude.iloc[0]))
-        self.assertEqual(actual.latitude.iloc[1], 50)
-
-    def test_cwfis_round_trip_preserves_ids_and_does_not_process_other_sources(self):
+    def test_raw_output_directory_is_rejected(self):
         with TemporaryDirectory() as directory:
-            root = Path(directory)
-            raw = root / "raw"
-            nfdb = raw / "Canadian National Fire Database" / "NFDB_point_fixture.csv"
-            ciffc = raw / "CIFFC" / "ciffc.csv"
-            nfdb.parent.mkdir(parents=True)
-            ciffc.parent.mkdir(parents=True)
-            nfdb.write_text("NFDBFIREID,LATITUDE,LONGITUDE,REP_DATE,SIZE_HA,OUT_DATE\n"
-                            "QC-2020-001,50,-100,2020-05-26 0:00:00,1000,2026-10-09\n", encoding="utf-8")
-            ciffc.write_text('"unused","QC","2021-05-01","2026-05-01",'
-                             '"extinguished","human","full_response","2000","50","-100"\n', encoding="utf-8")
-            cwfis = raw / "CWFIS" / "reported_fires_2020_year_end.csv"
-            cwfis.parent.mkdir()
-            pd.DataFrame({
-                "national_fire_id": ["001", "NA", "before", "after"],
-                "latitude": [50, 51, 50, 50], "longitude": [-100, -101, -100, -100],
-                "situation_report_date": ["2020-09-01T22:32:00", "2026-08-31T00:00:00",
-                                          "2017-08-31T00:00:00", "2026-09-01T00:00:00"],
-                "status_date": ["2026-10-09T18:50:00"] * 4,
-                "fire_size": ["999.9", "-1", "2000", "2000"],
-            }).to_csv(cwfis, index=False)
-            original = {path: path.read_bytes() for path in (nfdb, ciffc, cwfis)}
-            with patch.object(config, "FIRE_DATA_DIR", raw), self.assertLogs(level="WARNING"):
-                outputs = data_fire.preprocess(root / "processed")
-            self.assertEqual({path.name for path in outputs}, {"cwfis.csv"})
-            actual = pd.read_csv(root / "processed" / "fire" / "cwfis.csv", dtype="string", keep_default_na=False)
-            self.assertEqual(list(actual.columns), list(config.FIRE_OUTPUT_COLUMNS))
-            self.assertEqual(actual.fire_id.tolist(), ["001", "NA"])
-            self.assertEqual(actual.report_date.tolist(), ["2020-09-01", "2026-08-31"])
-            self.assertEqual(actual.is_large_fire.tolist(), ["0", ""])
-            for path, expected in original.items():
-                self.assertEqual(path.read_bytes(), expected)
+            raw = Path(directory) / "raw"
+            with patch.object(config, "RAW_DATA_DIR", raw):
+                with self.assertRaisesRegex(ValueError, "raw input"):
+                    data_fire.preprocess(raw)
 
-    def test_carryovers_keep_original_date_and_area_before_filtering(self):
-        with TemporaryDirectory() as directory:
-            root = Path(directory)
-            raw = root / "raw"
-            folder = raw / "CWFIS"
-            folder.mkdir(parents=True)
-            pd.DataFrame({
-                "national_fire_id": ["2020_SK_large", "2020_SK_outside"],
-                "latitude": [50, 50], "longitude": [-100, -100],
-                "situation_report_date": ["2020-09-01", "2017-08-31"],
-                "fire_size": [1500, 2000],
-            }).to_csv(folder / "reported_fires_2020_year_end.csv", index=False)
-            pd.DataFrame({
-                "national_fire_id": ["2020_SK_large", "2020_SK_outside", "2021_SK_new"],
-                "latitude": [51, 50, 50], "longitude": [-100, -100, -100],
-                "situation_report_date": ["2021-05-31"] * 3,
-                "fire_size": [0.1, 0.1, 10],
-            }).to_csv(folder / "reported_fires_2021_year_end.csv", index=False)
-            with patch.object(config, "FIRE_DATA_DIR", raw):
-                outputs = data_fire.preprocess(root / "processed")
-            actual = pd.read_csv(outputs[0])
-            self.assertEqual(actual.fire_id.tolist(), ["2020_SK_large", "2021_SK_new"])
-            self.assertEqual(actual.report_date.tolist(), ["2020-09-01", "2021-05-31"])
-            self.assertEqual(actual.size_ha.tolist(), [1500, 10])
-            self.assertEqual(actual.is_large_fire.tolist(), [1, 0])
-            self.assertEqual(actual.latitude.tolist(), [50, 50])
-            self.assertFalse(actual.fire_id.duplicated().any())
-
-    def test_blank_and_duplicate_national_ids_are_rejected_without_output(self):
-        for identifiers, message in [(["", "good"], "Missing national"), (["same", "same"], "Duplicate national")]:
-            with self.subTest(identifiers=identifiers), TemporaryDirectory() as directory:
-                root = Path(directory)
-                raw = root / "raw"
-                folder = raw / "CWFIS"
-                folder.mkdir(parents=True)
-                pd.DataFrame({
-                    "national_fire_id": identifiers, "latitude": [50, 50], "longitude": [-100, -100],
-                    "situation_report_date": ["2021-05-31"] * 2, "fire_size": [10, 2000],
-                }).to_csv(folder / "reported_fires_2021_year_end.csv", index=False)
-                with patch.object(config, "FIRE_DATA_DIR", raw), self.assertRaisesRegex(ValueError, message):
-                    data_fire.preprocess(root / "processed")
-                self.assertFalse((root / "processed" / "fire").exists())
-
-    def test_missing_sources_are_reported(self):
-        with TemporaryDirectory() as directory:
-            with patch.object(config, "FIRE_DATA_DIR", Path(directory)), self.assertLogs(level="WARNING") as logs:
-                outputs = data_fire.preprocess(Path(directory) / "processed")
-            self.assertEqual(outputs, [])
-            self.assertIn("Missing CWFIS fire inputs", " ".join(logs.output))
-
-    def test_cli_fire_stage_does_not_require_boundaries_or_run_predictors(self):
+    def test_cli_fire_stage_does_not_require_boundary_or_run_predictors(self):
         from run_pipeline import main
         with TemporaryDirectory() as directory:
             root = Path(directory)
