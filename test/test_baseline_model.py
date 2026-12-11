@@ -18,7 +18,7 @@ from threadpoolctl import threadpool_limits
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src import baseline, config
+from src import binning, baseline, config
 
 
 class BaselineModelTests(unittest.TestCase):
@@ -221,7 +221,7 @@ class BaselineModelTests(unittest.TestCase):
             frame, y, coverage = baseline.load_model_partition(source, "training")
             rows = []
             for name, kind in (("tas", "numerical"), ("landcover", "categorical")):
-                rows.append(baseline.fit_variable(name, frame[name], y, kind))
+                rows.append(binning.fit_variable(name, frame[name], y, kind))
             bins = pd.concat(rows, ignore_index=True)
             for name, value in {"fit_partition": "training", **{"training_" + k: v for k, v in coverage.items()}}.items():
                 bins[name] = value

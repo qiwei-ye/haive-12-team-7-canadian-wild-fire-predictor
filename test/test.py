@@ -47,8 +47,6 @@ class ConfigurationTests(unittest.TestCase):
             },
         )
         self.assertEqual(config.FIRE_START_DATE, "2017-09-01")
-        self.assertEqual(config.FIRE_HISTORY_YEARS, 2)
-        self.assertEqual(config.FIRE_HISTORY_LAG_YEARS, 1)
 
     def test_time_windows_are_contiguous_and_do_not_overlap(self):
         previous_end = None

@@ -127,15 +127,12 @@ def fit_xgboost(features, target, source="cwfis"):
 
 
 def run_classifier(input_path=None, output_dir=None, source="cwfis", full_input_path=None):
-    if source not in ('cwfis', 'ciffc'):
-        raise ValueError(f'Unknown XGBoost source: {source}')
-    input_dir = config.CIFFC_INPUT_DATA_DIR if source == 'ciffc' else config.INPUT_DATA_DIR
-    destination = config.CIFFC_XGBOOST_OUTPUTS_DIR if source == 'ciffc' else config.XGBOOST_OUTPUTS_DIR
+    paths = config.source_paths(source)
     fit = (lambda features, target: fit_xgboost(features, target, source=source)) if source == 'ciffc' else fit_xgboost
     return run_tree_classifier(
         "xgboost", fit,
-        input_path if input_path is not None else input_dir / config.CLEAN_MERGED_FILENAME,
-        output_dir if output_dir is not None else destination,
+        input_path if input_path is not None else paths["inputs"] / config.CLEAN_MERGED_FILENAME,
+        output_dir if output_dir is not None else paths["xgboost"],
         importance_type="normalized_gain; summed_across_one_hot_columns",
         source_name=source, full_input_path=full_input_path,
     )

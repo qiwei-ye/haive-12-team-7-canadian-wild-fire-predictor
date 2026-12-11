@@ -13,7 +13,8 @@ import xarray as xr
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src import baseline, config, variable_selection
+from src import binning as binning_module
+from src import config, variable_selection
 
 
 WINDOWS = {"training_validation": ("2020-09-01", "2020-09-05"),
@@ -30,7 +31,7 @@ class CiffcPreparationTests(unittest.TestCase):
         labels = np.array(["training"] * 400 + ["validation"] * 80 + ["test"] * 180)
         cells = np.concatenate([np.arange(n) for n in [200, 200, 80, 90, 90]])
         rng = np.random.default_rng(config.RANDOM_SEED)
-        types = baseline.predictor_types("ciffc")
+        types = binning_module.predictor_types("ciffc")
         fields = {name: ("observation", np.tile([1, 2], len(dates)//2) if kind == "categorical"
                          else rng.normal(size=len(dates)), {"units": "1"}) for name, kind in types.items()}
         fields["7_day_min_avg_tas"] = fields["tas"]
@@ -45,7 +46,7 @@ class CiffcPreparationTests(unittest.TestCase):
 
     def write_clean(self, clean, dataset):
         dataset.to_netcdf(clean/config.CLEAN_MERGED_FILENAME, mode="w")
-        columns = ["date", "cell", "lat", "lon", *baseline.predictor_types("ciffc"), "became_large"]
+        columns = ["date", "cell", "lat", "lon", *binning_module.predictor_types("ciffc"), "became_large"]
         for partition in ("training", "validation", "test"):
             (clean/partition).mkdir(exist_ok=True)
             subset = dataset.isel(observation=np.flatnonzero(dataset.partition.values == partition))
@@ -54,17 +55,17 @@ class CiffcPreparationTests(unittest.TestCase):
             for day, rows in frame.groupby("date", sort=True):
                 rows[columns].to_csv(clean/partition/(day+".csv"), index=False)
         summary = {"target": "became_large", "columns": columns, "units": {name: "1" for name in columns},
-                   "definitions": {}, "partitions": {}, "missing_predictors": {name: 0 for name in baseline.predictor_types("ciffc")},
+                   "definitions": {}, "partitions": {}, "missing_predictors": {name: 0 for name in binning_module.predictor_types("ciffc")},
                    "merged_netcdf": {"file": config.CLEAN_MERGED_FILENAME, "dimensions": dict(dataset.sizes),
                                      "partition_variable": "partition(observation)"}}
         (clean/"merge_summary.json").write_text(json.dumps(summary), encoding="utf-8")
 
     def test_source_defaults_and_predictors_keep_ciFFC_separate(self):
-        types = baseline.predictor_types("ciffc")
+        types = binning_module.predictor_types("ciffc")
         self.assertEqual(types["landcover"], "categorical")
         self.assertFalse(set(config.ROLLING_FIRE_FEATURES) & set(types))
         self.assertNotIn("became_large", types)
-        defaults = baseline.preparation_paths("ciffc")
+        defaults = config.source_paths("ciffc")
         self.assertEqual(defaults["clean"], config.CIFFC_CLEAN_DATA_DIR)
         self.assertEqual(defaults["inputs"], config.CIFFC_INPUT_DATA_DIR)
         self.assertEqual(defaults["binning"].parent, config.CIFFC_OUTPUTS_DIR)
@@ -74,7 +75,7 @@ class CiffcPreparationTests(unittest.TestCase):
         with TemporaryDirectory() as directory, patch.object(config, "TIME_WINDOWS", WINDOWS):
             root = Path(directory)
             clean, dataset = self.fixture(root)
-            first = baseline.run_binning(clean/"merged.nc", root/"first.csv", source="ciffc")
+            first = binning_module.run_binning(clean/"merged.nc", root/"first.csv", source="ciffc")
             self.assertTrue(first.target.eq("became_large").all())
             self.assertTrue(first.training_rows.eq(400).all())
             self.assertTrue(first.training_days.eq(2).all())
@@ -82,23 +83,23 @@ class CiffcPreparationTests(unittest.TestCase):
             self.assertTrue(first.loc[first.variable_type.eq("numerical"), "regular_bins"].eq(5).all())
             for _, bins in first.groupby("variable"):
                 self.assertEqual(bins["count"].sum(), 400)
-            for name in baseline.predictor_types("ciffc"):
+            for name in binning_module.predictor_types("ciffc"):
                 dataset[name].values[400:] = 99 if name == "landcover" else 1e12
             dataset.became_large.values[400:] = 2
             self.write_clean(clean, dataset)
-            repeated = baseline.run_binning(clean/"merged.nc", root/"second.csv", source="ciffc")
+            repeated = binning_module.run_binning(clean/"merged.nc", root/"second.csv", source="ciffc")
             pd.testing.assert_frame_equal(first, repeated)
             dataset.partition.values[-1] = "training"
             dataset.to_netcdf(clean/"merged.nc", mode="w")
             with self.assertRaisesRegex(ValueError, "Training dates"):
-                baseline.load_training_data(clean/"merged.nc", source="ciffc")
+                binning_module.load_training_data(clean/"merged.nc", source="ciffc")
 
     def test_selection_preserves_sparse_rows_values_and_target_and_ignores_heldout_changes(self):
         with TemporaryDirectory() as directory, patch.object(config, "TIME_WINDOWS", WINDOWS):
             root = Path(directory)
             clean, dataset = self.fixture(root)
             binning = root/"binning.csv"
-            baseline.run_binning(clean/"merged.nc", binning, source="ciffc")
+            binning_module.run_binning(clean/"merged.nc", binning, source="ciffc")
             originals = {p: p.read_bytes() for p in clean.rglob("*") if p.is_file()}
             original_bins = binning.read_bytes()
             stale = root/"inputs"/"training"/"2020-09-02.csv"
@@ -116,7 +117,7 @@ class CiffcPreparationTests(unittest.TestCase):
                 self.assertEqual(output.became_large.encoding["dtype"], source.became_large.encoding["dtype"])
             for path in clean.rglob("*.csv"):
                 frame = pd.read_csv(path, dtype=str, keep_default_na=False)
-                expected = frame[[c for c in frame if c not in baseline.predictor_types("ciffc") or c in selected]]
+                expected = frame[[c for c in frame if c not in binning_module.predictor_types("ciffc") or c in selected]]
                 actual = pd.read_csv(root/"inputs"/path.relative_to(clean), dtype=str, keep_default_na=False)
                 pd.testing.assert_frame_equal(expected, actual)
             self.assertFalse((root/"inputs"/"training"/"2020-09-02.csv").exists())
@@ -124,7 +125,7 @@ class CiffcPreparationTests(unittest.TestCase):
             self.assertEqual(binning.read_bytes(), original_bins)
             for path, data in originals.items():
                 self.assertEqual(path.read_bytes(), data)
-            for name in baseline.predictor_types("ciffc"):
+            for name in binning_module.predictor_types("ciffc"):
                 dataset[name].values[400:] = 99 if name == "landcover" else 1e12
             dataset.became_large.values[400:] = 1-dataset.became_large.values[400:]
             self.write_clean(clean, dataset)

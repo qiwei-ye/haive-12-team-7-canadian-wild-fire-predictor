@@ -14,13 +14,13 @@ import xarray as xr
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src import baseline, baseline_ciffc, config
+from src import binning, baseline, baseline_ciffc, config
 from src.preprocessing import cell_ids
 
 
 class CiffcBaselineTests(unittest.TestCase):
     def test_smoothing_is_training_count_based_and_preserves_singletons_and_empirical_iv(self):
-        bins = baseline.fit_variable('landcover', [12] * 8 + [13] + [1] * 10,
+        bins = binning.fit_variable('landcover', [12] * 8 + [13] + [1] * 10,
                                      [0] * 8 + [1] + [0, 1] * 5, 'categorical')
         original = bins.copy(deep=True)
         encoded = baseline.model_woe(bins, .5)
@@ -82,7 +82,7 @@ class CiffcBaselineTests(unittest.TestCase):
                 numerical.append({'variable': 'tas', 'bin_id': i, 'bin_type': 'interval',
                                   'lower_bound': bounds[i], 'upper_bound': bounds[i+1],
                                   'count': count, 'event': event, 'non_event': count-event, 'woe': 0.})
-            bins = pd.concat([pd.DataFrame(numerical), baseline.fit_variable('landcover', frame.landcover, y, 'categorical')], ignore_index=True)
+            bins = pd.concat([pd.DataFrame(numerical), binning.fit_variable('landcover', frame.landcover, y, 'categorical')], ignore_index=True)
             for key, value in {'fit_partition': 'training', **{'training_' + k: v for k, v in coverage.items()}}.items():
                 bins[key] = value
             bins.to_csv(bin_path, index=False)

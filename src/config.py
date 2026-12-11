@@ -85,7 +85,7 @@ SECONDS_PER_DAY = 86_400
 KELVIN_TO_CELSIUS_OFFSET = 273.15
 METRES_TO_MILLIMETRES = 1_000
 
-# Predictor source paths and field names follow each raw-data folder's README.md.
+# Predictor source paths and field definitions are documented in the root README.
 TARGET_CRS = "EPSG:4326"
 ECODISTRICTS_PATH = GEOLOGICAL_DATA_DIR / "National Ecological Framework" / "ecodistricts.shp"
 ELEVATION_PATH = ECODISTRICTS_PATH.with_name("dt_elevation.dbf")
@@ -124,7 +124,7 @@ FIRE_EVENT_DATE_DEFINITION = (
     "no report-date or archive-date fallback."
 )
 
-# Reviewed source-version identity/location repairs; see processed/fire/README.md.
+# Reviewed source-version identity/location repairs; see README.md, Construction.
 # Each entry is (expected source fire ID, record_start, latitude, longitude,
 # resolved fire ID). None excludes a reviewed version. Dates, sizes and points
 # are never overwritten; affected identities are resolved before event selection.
@@ -374,3 +374,19 @@ XGBOOST_PARAM_GRID = {
     "reg_lambda": (10, 50, 100),
 }
 CIFFC_XGBOOST_PARAM_GRID = XGBOOST_PARAM_GRID.copy()
+
+
+def source_paths(source="cwfis"):
+    """Resolve cohort-specific paths from the constants, including caller overrides."""
+    if source == "cwfis":
+        return {"clean": CLEAN_DATA_DIR, "inputs": INPUT_DATA_DIR, "outputs": OUTPUTS_DIR,
+                "binning": BINNING_OUTPUT_PATH, "selection": VARIABLE_SELECTION_OUTPUT_PATH,
+                "baseline": BASELINE_OUTPUTS_DIR, "randomforest": RANDOM_FOREST_OUTPUTS_DIR,
+                "xgboost": XGBOOST_OUTPUTS_DIR}
+    if source == "ciffc":
+        return {"clean": CIFFC_CLEAN_DATA_DIR, "inputs": CIFFC_INPUT_DATA_DIR, "outputs": CIFFC_OUTPUTS_DIR,
+                "binning": CIFFC_OUTPUTS_DIR / BINNING_OUTPUT_PATH.name,
+                "selection": CIFFC_OUTPUTS_DIR / VARIABLE_SELECTION_OUTPUT_PATH.name,
+                "baseline": CIFFC_BASELINE_OUTPUTS_DIR, "randomforest": CIFFC_RANDOM_FOREST_OUTPUTS_DIR,
+                "xgboost": CIFFC_XGBOOST_OUTPUTS_DIR}
+    raise ValueError(f"Unknown data source: {source}")

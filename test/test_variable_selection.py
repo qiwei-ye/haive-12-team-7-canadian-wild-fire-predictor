@@ -13,7 +13,8 @@ import xarray as xr
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src import baseline, config, variable_selection
+from src import binning as binning_module
+from src import config, variable_selection
 from src.data_merge import partition_dates
 
 
@@ -63,7 +64,7 @@ class VariableSelectionTests(unittest.TestCase):
         rng = np.random.default_rng(config.RANDOM_SEED)
         target = rng.binomial(1, .3, size=(len(dates), 8)).astype(np.int8)
         fields = {}
-        for name, kind in baseline.predictor_types().items():
+        for name, kind in binning_module.predictor_types().items():
             if name in config.ELEVATION_FIELDS:
                 fields[name] = ("cell", np.linspace(1, 8, 8))
             elif name == "landcover":
@@ -80,21 +81,21 @@ class VariableSelectionTests(unittest.TestCase):
         for name in fields:
             dataset[name].attrs["units"] = config.CLIMATE_UNITS.get(name, "1")
         self.write_clean(clean, dataset, partitions)
-        frame, metadata, _ = baseline.load_training_data(clean / config.CLEAN_MERGED_FILENAME)
+        frame, metadata, _ = binning_module.load_training_data(clean / config.CLEAN_MERGED_FILENAME)
         # Supplied IV ranks stand in for an existing binning report; selection
         # must consume them without fitting bins or looking at heldout values.
-        rows = [{"variable": name, "variable_iv": float(len(baseline.predictor_types()) - i),
-                 "iv": float(len(baseline.predictor_types()) - i), "count": len(frame),
+        rows = [{"variable": name, "variable_iv": float(len(binning_module.predictor_types()) - i),
+                 "iv": float(len(binning_module.predictor_types()) - i), "count": len(frame),
                  "event": int(frame[metadata["target"]].sum()),
                  **metadata, "training_events": int(frame[metadata["target"]].sum())}
-                for i, name in enumerate(baseline.predictor_types())]
+                for i, name in enumerate(binning_module.predictor_types())]
         binning = root / "binning.csv"
         pd.DataFrame(rows).to_csv(binning, index=False)
         return clean, binning, dataset
 
     def write_clean(self, clean, dataset, partitions):
         dataset.to_netcdf(clean / config.CLEAN_MERGED_FILENAME)
-        columns = ["date", "cell", "lat", "lon", *baseline.predictor_types(), config.FIRE_OUTPUT_COLUMNS[-1]]
+        columns = ["date", "cell", "lat", "lon", *binning_module.predictor_types(), config.FIRE_OUTPUT_COLUMNS[-1]]
         for partition, dates in partitions.items():
             (clean / partition).mkdir(exist_ok=True)
             for day in dates:
@@ -103,7 +104,7 @@ class VariableSelectionTests(unittest.TestCase):
                 daily[columns].to_csv(clean / partition / f"{day.date().isoformat()}.csv", index=False)
         static = [name for fields in config.MERGE_STATIC_PREDICTORS.values() for name in fields]
         summary = {"columns": columns, "spatial_cells_per_day": 8, "units": {name: "1" for name in columns},
-                   "definitions": {name: name for name in baseline.predictor_types()},
+                   "definitions": {name: name for name in binning_module.predictor_types()},
                    "partitions": {name: {"rows": len(days) * 8, "days": len(days)} for name, days in partitions.items()},
                    "merged_netcdf": {"static_variables": static, "file": config.CLEAN_MERGED_FILENAME,
                                      "dimensions": dict(dataset.sizes)}}
@@ -127,7 +128,7 @@ class VariableSelectionTests(unittest.TestCase):
                 self.assertEqual(actual.is_large_fire.encoding["dtype"], source.is_large_fire.encoding["dtype"])
             for path in clean.rglob("*.csv"):
                 source = pd.read_csv(path, dtype=str, keep_default_na=False)
-                expected = source[[name for name in source if name not in baseline.predictor_types() or name in selected]]
+                expected = source[[name for name in source if name not in binning_module.predictor_types() or name in selected]]
                 actual = pd.read_csv(destination / path.relative_to(clean), dtype=str, keep_default_na=False)
                 pd.testing.assert_frame_equal(actual, expected)
             summary = json.loads((destination / "merge_summary.json").read_text())

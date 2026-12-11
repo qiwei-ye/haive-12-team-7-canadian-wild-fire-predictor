@@ -20,7 +20,7 @@ import pandas as pd
 import xarray as xr
 
 from . import config
-from .baseline import load_training_data, preparation_paths
+from .binning import load_training_data
 from .data_merge import partition_dates
 
 
@@ -216,7 +216,7 @@ def export_inputs(clean_dir, output_dir, selection, source_name="cwfis"):
 
 
 def run_selection(clean_dir=None, output_dir=None, binning_path=None, report_path=None, source="cwfis"):
-    defaults = preparation_paths(source)
+    defaults = config.source_paths(source)
     clean_dir = Path(clean_dir) if clean_dir is not None else defaults["clean"]
     output_dir = Path(output_dir) if output_dir is not None else defaults["inputs"]
     binning_path = Path(binning_path) if binning_path is not None else defaults["binning"]

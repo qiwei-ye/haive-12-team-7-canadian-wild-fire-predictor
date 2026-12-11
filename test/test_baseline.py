@@ -12,14 +12,14 @@ import xarray as xr
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src import baseline, config
+from src import binning, config
 
 
 class BinningTests(unittest.TestCase):
     def test_numerical_has_exactly_five_intervals_with_correct_counts_and_woe(self):
         values = np.repeat(np.arange(20, dtype=float), 100)
         target = np.concatenate([np.r_[np.ones(i % 10 + 1), np.zeros(99 - i % 10)] for i in range(20)])
-        table = baseline.fit_variable("tas", values, target, "numerical")
+        table = binning.fit_variable("tas", values, target, "numerical")
         self.assertEqual(len(table), config.BINNING_NUMERICAL_BINS)
         self.assertTrue(table.solver_status.eq("OPTIMAL").all())
         self.assertTrue(np.isneginf(table.lower_bound.iloc[0]))
@@ -40,8 +40,8 @@ class BinningTests(unittest.TestCase):
                        np.concatenate([np.r_[np.ones(i + 1), np.zeros(99 - i)] for i in range(20)])]
         with patch.object(config, "BINNING_PREDICTOR_PARAMETERS", {}):
             with self.assertRaisesRegex(ValueError, "INFEASIBLE"):
-                baseline.fit_variable("14_day_fire_size", values, target, "numerical")
-        table = baseline.fit_variable("14_day_fire_size", values, target, "numerical")
+                binning.fit_variable("14_day_fire_size", values, target, "numerical")
+        table = binning.fit_variable("14_day_fire_size", values, target, "numerical")
         self.assertEqual(len(table), 5)
         self.assertEqual(table["count"].sum(), len(values))
         self.assertEqual(table.event.sum(), target.sum())
@@ -53,7 +53,7 @@ class BinningTests(unittest.TestCase):
             self.assertEqual(target[selected].sum(), row.event)
 
     def test_categories_are_never_merged_and_pure_bins_have_infinite_woe(self):
-        table = baseline.fit_variable("landcover", [1, 1, 2, 2, 3, 3, np.nan, np.nan],
+        table = binning.fit_variable("landcover", [1, 1, 2, 2, 3, 3, np.nan, np.nan],
                                       [0, 0, 1, 1, 0, 1, 0, 1], "categorical")
         self.assertEqual(table.category.dropna().tolist(), [1, 2, 3])
         self.assertEqual(table.bin_type.tolist(), ["category"] * 3 + ["missing"])
@@ -66,7 +66,7 @@ class BinningTests(unittest.TestCase):
         self.assertTrue(table.regular_bins.eq(3).all())
 
     def test_fire_sizes_are_numerical_landcover_is_categorical_and_legacy_flags_are_excluded(self):
-        types = baseline.predictor_types()
+        types = binning.predictor_types()
         self.assertEqual(types["landcover"], "categorical")
         for name in ("14_day_fire_size", "2_year_14_day_fire_size"):
             self.assertEqual(types[name], "numerical")
@@ -89,7 +89,7 @@ class BinningTests(unittest.TestCase):
             ([0, 1], [0, 0], "Training target"),
         ):
             with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
-                baseline.fit_variable("tas", values, target, "numerical")
+                binning.fit_variable("tas", values, target, "numerical")
 
     def test_training_only_output_ignores_heldout_values_categories_and_targets(self):
         from src.data_merge import partition_dates
@@ -121,10 +121,10 @@ class BinningTests(unittest.TestCase):
             ds.to_netcdf(path)
             original = path.read_bytes()
             types = {"tas": "numerical", "landcover": "categorical"}
-            with patch.object(baseline, "predictor_types", return_value=types):
-                report = baseline.run_binning(path, output)
-                training, metadata, _ = baseline.load_training_data(path)
-                expected = baseline.fit_variable("tas", values[:train_count], target[:train_count], "numerical")
+            with patch.object(binning, "predictor_types", return_value=types):
+                report = binning.run_binning(path, output)
+                training, metadata, _ = binning.load_training_data(path)
+                expected = binning.fit_variable("tas", values[:train_count], target[:train_count], "numerical")
                 numerical = report.loc[report.variable.eq("tas"), expected.columns].reset_index(drop=True)
                 pd.testing.assert_frame_equal(numerical, expected)
                 self.assertEqual(len(training), train_count)
@@ -140,7 +140,7 @@ class BinningTests(unittest.TestCase):
                 ds["partition"] = xr.where(ds.time == dates[train_count], "training", ds.partition)
                 ds.to_netcdf(path, mode="w")
                 with self.assertRaisesRegex(ValueError, "Training dates"):
-                    baseline.load_training_data(path)
+                    binning.load_training_data(path)
 
 
 if __name__ == "__main__":

@@ -38,15 +38,12 @@ def fit_random_forest(features, target, source="cwfis"):
 
 
 def run_classifier(input_path=None, output_dir=None, source="cwfis", full_input_path=None):
-    if source not in ('cwfis', 'ciffc'):
-        raise ValueError(f'Unknown Random Forest source: {source}')
-    input_dir = config.CIFFC_INPUT_DATA_DIR if source == 'ciffc' else config.INPUT_DATA_DIR
-    destination = config.CIFFC_RANDOM_FOREST_OUTPUTS_DIR if source == 'ciffc' else config.RANDOM_FOREST_OUTPUTS_DIR
+    paths = config.source_paths(source)
     fit = (lambda features, target: fit_random_forest(features, target, source=source)) if source == 'ciffc' else fit_random_forest
     return run_tree_classifier(
         "randomforest", fit,
-        input_path if input_path is not None else input_dir / config.CLEAN_MERGED_FILENAME,
-        output_dir if output_dir is not None else destination,
+        input_path if input_path is not None else paths["inputs"] / config.CLEAN_MERGED_FILENAME,
+        output_dir if output_dir is not None else paths["randomforest"],
         importance_type="mean_decrease_impurity; summed_across_one_hot_columns",
         source_name=source, full_input_path=full_input_path,
     )
