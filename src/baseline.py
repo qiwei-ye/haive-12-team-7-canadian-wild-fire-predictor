@@ -659,7 +659,8 @@ def export_probabilities(input_path, partition_probabilities, output_path, metad
         coordinates = {name: source.coords[name].load().copy(deep=True)
                        for name in ("observation", "time", "cell", "lat", "lon") if name in source.coords}
         attributes = {name: source.attrs[name] for name in
-                      ("crs", "latitude_resolution_degrees", "longitude_resolution_degrees", "time_sampling")
+                      ("crs", "latitude_resolution_degrees", "longitude_resolution_degrees", "time_sampling",
+                       "event_date_definition")
                       if name in source.attrs}
         probability_name = 'became_large_probability' if source_name == 'ciffc' else 'large_fire_probability'
         definition = (source.attrs.get('target_definition', '') if source_name == 'ciffc' else

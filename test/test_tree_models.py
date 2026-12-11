@@ -44,6 +44,10 @@ class TreeModelTests(unittest.TestCase):
             "reg_lambda": (10, 50, 100),
         })
         self.assertEqual(len(ParameterGrid(config.XGBOOST_PARAM_GRID)), 18)
+        self.assertEqual(config.CIFFC_XGBOOST_PARAM_GRID, {
+            'max_depth': (2, 3, 4), 'min_child_weight': (5, 10), 'reg_lambda': (10, 50, 100),
+        })
+        self.assertEqual(len(ParameterGrid(config.CIFFC_XGBOOST_PARAM_GRID)), 18)
 
     def test_cli_without_fit_never_starts_models(self):
         for module in (randomforest, xgboost):

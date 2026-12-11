@@ -31,14 +31,17 @@ Each resolved history contributes at most two observations:
 The threshold is inclusive. Later updates, decreases, and repeated crossings do
 not create extra events. EX versions remain eligible because this output records
 first size observations rather than daily active-fire presence. Coordinates come
-from each selected version. Timestamps are interpreted in UTC and reduced to
-YYYY-MM-DD only after selection; two transitions on the same calendar day retain
-both rows.
+from each selected version. Exported dates use that version's `status_date`,
+interpreted in UTC and reduced to YYYY-MM-DD after selection. Missing status
+timestamps raise an error; report dates and `record_start` are never substituted.
+Two transitions on the same calendar day retain both rows.
 
 `became_large` is 1 on the initial small observation if the same fire has a
 strictly later observation at or above the large-fire threshold; all other rows,
-including every large row, have 0. Full timestamps determine ordering, so growth
-recorded later on the same calendar day still gives the small row a value of 1.
+including every large row, have 0. Full `record_start` timestamps determine
+version ordering and growth; later source versions can carry revised, equal or
+earlier status timestamps. Status dates do not reorder the size history or
+establish a verified physical growth date. Intraday archive growth remains eligible.
 This retrospective outcome uses the full archive, including observations beyond
 the model testing cutoff, and must not be used as a prediction-time input.
 
@@ -50,20 +53,20 @@ can label an in-window small observation without appearing in the output.
 Grid assignment and the modelling grid's cell exclusions are deferred to merging.
 The source report date is not substituted for the observation date.
 
-**Data:** `ciffc.csv` contains 39,570 observations for 37,506 resolved histories, restricted to
+**Data:** `ciffc.csv` contains 39,431 observations for 37,406 resolved histories, restricted by status date to
 2020-09-01 to 2026-08-31. The first retained event is on 2020-09-02; dates without
-an eligible observation create no row. It contains 37,164 initial small observations and 2,406
-first-large observations. Both rows are retained for 2,064 histories; 342 have only a
-large row within the window, and 35,100 have only a small row. A large-only export
+an eligible observation create no row. It contains 37,065 initial small observations and 2,366
+first-large observations. Both rows are retained for 2,025 histories; 341 have only a
+large row within the window, and 35,040 have only a small row. A large-only export
 can represent either an initially large fire or a fire first observed small
 before the window. `became_large` is 1 for 2,069 small rows and 0 for the other
-37,501 rows. Five positive small rows have their first large observation after
-the output cutoff. For small rows, zero means no subsequent large observation was
+37,362 rows. Forty-four positive small rows have their selected large observation
+outside the status-date export window. For small rows, zero means no subsequent large observation was
 recorded in the available archive, not that later growth is impossible. All six
 output columns are complete. Unknown initial sizes are skipped until a known
 size is available.
 
-Among the 2,064 histories with both observations inside the export window, 349
+Among the 2,025 histories with both observations inside the export window, 348
 have different reported coordinates, and 22 change cells on the configured
 1-degree grid. Three move beyond immediately adjacent cells, including diagonals;
 the largest remaining shift is about 168 km. The remaining source updates are
@@ -77,7 +80,7 @@ follow resolved history ID regardless of location changes.
 | `fire_id` | Reviewed national fire ID; shared by observations linked for growth. | Text |
 | `latitude` | Reported fire-point latitude from the selected version. | Decimal degrees north |
 | `longitude` | Reported fire-point longitude from the selected version. | Decimal degrees east; west is negative |
-| `date` | Calendar date of the selected version's `record_start`. | YYYY-MM-DD, UTC |
+| `date` | Calendar date of the selected version's `status_date`; shared by processed events, cleaned/model-input rows and ranking plots. | YYYY-MM-DD, UTC |
 | `is_large` | 1 for the first known observation at or above the configured 1,000-ha threshold; 0 for the initial known small observation. | Binary, 0/1 |
 | `became_large` | 1 if this small observation is followed by a large observation of the same fire in the archive; 0 otherwise, including all large observations. | Binary, 0/1; retrospective outcome |
 

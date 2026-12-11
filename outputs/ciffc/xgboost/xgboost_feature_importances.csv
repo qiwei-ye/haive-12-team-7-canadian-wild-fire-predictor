@@ -1,0 +1,9 @@
+variable,importance,encoded_columns,importance_type,model,fit_partition,random_seed,best_parameters
+landcover,0.6381345819681883,14,normalized_gain; summed_across_one_hot_columns,xgboost,training,42,"{""max_depth"": 4, ""min_child_weight"": 5, ""reg_lambda"": 10}"
+tas,0.08564223349094391,1,normalized_gain; summed_across_one_hot_columns,xgboost,training,42,"{""max_depth"": 4, ""min_child_weight"": 5, ""reg_lambda"": 10}"
+MAX_ELEV,0.06083087623119354,1,normalized_gain; summed_across_one_hot_columns,xgboost,training,42,"{""max_depth"": 4, ""min_child_weight"": 5, ""reg_lambda"": 10}"
+MIN_ELEV,0.0522933229804039,1,normalized_gain; summed_across_one_hot_columns,xgboost,training,42,"{""max_depth"": 4, ""min_child_weight"": 5, ""reg_lambda"": 10}"
+hurs,0.05104735866189003,1,normalized_gain; summed_across_one_hot_columns,xgboost,training,42,"{""max_depth"": 4, ""min_child_weight"": 5, ""reg_lambda"": 10}"
+30_day_pr,0.04720354452729225,1,normalized_gain; summed_across_one_hot_columns,xgboost,training,42,"{""max_depth"": 4, ""min_child_weight"": 5, ""reg_lambda"": 10}"
+sfcWind,0.036331675946712494,1,normalized_gain; summed_across_one_hot_columns,xgboost,training,42,"{""max_depth"": 4, ""min_child_weight"": 5, ""reg_lambda"": 10}"
+pr,0.028516387566924095,1,normalized_gain; summed_across_one_hot_columns,xgboost,training,42,"{""max_depth"": 4, ""min_child_weight"": 5, ""reg_lambda"": 10}"

@@ -91,6 +91,7 @@ def export_full_grid(model, names, bins, cohort_path, output_dir, metadata, full
                    'probability_definition': 'P(became_large=1 | a first-small fire cell-day, selected predictors); '
                        'not the probability of a fire occurring or becoming large on this date',
                    'fitting_population': 'Eligible CIFFC first-small cell-days in the training partition only',
+                   'event_date_definition': config.FIRE_EVENT_DATE_DEFINITION,
                    'full_grid_fitting': 'No additional fit; same training-fitted model and predictor encoding as the cohort export',
                    'predictor_source': str(predictor_path.resolve()),
                    'training_predictions': 'In-sample only for eligible training-cohort cell-days; other cells are extrapolations',
@@ -113,17 +114,16 @@ def export_full_grid(model, names, bins, cohort_path, output_dir, metadata, full
 def first_small_status_dates(records, raw_path=None):
     """Read status_date from each reviewed first-known-small source version.
 
-    The processed archive date and source point must match that exact version.
+    The processed status date and source point must match that exact version.
     Report dates and record_start are never substituted for a missing status date.
     """
     from .data_fire import resolve_versions
 
     settings = config.FIRE_EVENT_SOURCE
     raw_path = Path(raw_path) if raw_path is not None else config.FIRE_DATA_DIR / settings['relative_path']
-    status_column = settings['status_date_column']
-    raw = pd.read_csv(raw_path, usecols=[*settings['columns'], status_column], dtype='string')
+    raw = pd.read_csv(raw_path, usecols=list(settings['columns']), dtype='string')
     raw = raw.rename(columns=settings['columns'])
-    raw['_observed_at'] = pd.to_datetime(raw.date, format='mixed', errors='raise', utc=True)
+    raw['_observed_at'] = pd.to_datetime(raw.record_start, format='mixed', errors='raise', utc=True)
     raw = resolve_versions(raw)
     areas = pd.to_numeric(raw.size_ha, errors='coerce').to_numpy(dtype=float, na_value=np.nan)
     initial = raw.loc[np.isfinite(areas) & (areas >= 0)].sort_values(['fire_id', '_observed_at'])
@@ -131,14 +131,14 @@ def first_small_status_dates(records, raw_path=None):
     if (initial._observed_at.isna().any()
             or not pd.to_numeric(initial.size_ha, errors='coerce').lt(config.LARGE_FIRE_THRESHOLD_HA).all()):
         raise ValueError('Growth markers must match first-known-small source versions')
-    if not np.array_equal(initial._observed_at.dt.strftime('%Y-%m-%d'), records.date.dt.strftime('%Y-%m-%d')):
-        raise ValueError('Processed growth dates differ from the first-known-small source versions')
     for name in ('latitude', 'longitude'):
         if not np.allclose(pd.to_numeric(initial[name]), records[name].to_numpy(dtype=float), rtol=0, atol=1e-7):
             raise ValueError(f'Processed growth points differ from their source versions: {name}')
-    status = pd.to_datetime(initial[status_column], format='mixed', errors='coerce', utc=True)
+    status = pd.to_datetime(initial.date, format='mixed', errors='coerce', utc=True)
     if status.isna().any():
         raise ValueError('First-small status dates must be available; no date fallback is allowed')
+    if not np.array_equal(status.dt.strftime('%Y-%m-%d'), records.date.dt.strftime('%Y-%m-%d')):
+        raise ValueError('Processed growth dates differ from first-known-small status dates')
     return status.dt.tz_localize(None).dt.normalize().to_numpy()
 
 
@@ -260,7 +260,7 @@ def export_ranking_plots(full_probability_path, cohort_path, output_dir, fire_pa
         figure.supxlabel(
             f'{int(mask.sum()):,}/{len(calendar):,} predictor dates; gaps preserved. Each marker is one incident; overlaps possible.\n'
             'Dots use status_date of the first-known-small version and that day/cell score; no report/archive-date fallback.\n'
-            'Growth can be recorded in a later season or beyond the export cutoff; model fitting retains its original archive-date cohort.',
+            'Growth can be recorded in a later season or beyond the export cutoff; model fitting and markers use the same status-date cohort.',
             fontsize=8)
         path = output_dir / f'{model_name}_ranking_{year}_{year + 1}.png'
         temporary = path.with_suffix('.partial.png')

@@ -27,7 +27,9 @@ and writes `data/processed/fire/ciffc.csv`. Its six columns are `fire_id`,
 `latitude`, `longitude`, `date`, `is_large`, and `became_large`. Each fire contributes its first
 known-size observation and, if initially small, its first later observation at or
 above the configured large-fire threshold. `date` is the calendar date of that
-version's `record_start`. Unknown sizes create no event, published zeros are
+version's `status_date`. Full `record_start` timestamps still order source versions
+and determine retrospective growth; status timestamps are not used to reorder
+size histories. Unknown sizes create no event, published zeros are
 retained, and EX versions may supply size observations. Selection precedes daily
 date formatting; an intraday small-to-large transition retains both rows. The
 full archive supplies event selection and later growth outcomes before restricting
@@ -258,3 +260,7 @@ Use `train --source ciffc --model randomforest` to fit the raw selected-predicto
 Random Forest on the same first-small cohort. Its source-specific grid,
 probabilities for both sparse/full layouts, SHAP and status-date ranking plots
 are documented in [outputs/ciffc/randomforest/README.md](../outputs/ciffc/randomforest/README.md).
+
+Use `train --source ciffc --model xgboost` for the raw selected-predictor XGBoost
+challenger, documented in [outputs/ciffc/xgboost/README.md](../outputs/ciffc/xgboost/README.md).
+CIFFC `train` also supports `--model all` (the default) and `--model challengers`.

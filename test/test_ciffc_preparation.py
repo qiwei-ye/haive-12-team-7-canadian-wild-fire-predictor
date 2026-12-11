@@ -101,6 +101,9 @@ class CiffcPreparationTests(unittest.TestCase):
             baseline.run_binning(clean/"merged.nc", binning, source="ciffc")
             originals = {p: p.read_bytes() for p in clean.rglob("*") if p.is_file()}
             original_bins = binning.read_bytes()
+            stale = root/"inputs"/"training"/"2020-09-02.csv"
+            stale.parent.mkdir(parents=True)
+            stale.write_text("old archive-date cohort\n")
             result = variable_selection.run_selection(clean, root/"inputs", binning, root/"selection.csv", source="ciffc")
             selected = result.loc[result.selected, "variable"].tolist()
             self.assertFalse(result.set_index("variable").loc["7_day_min_avg_tas", "selected"])

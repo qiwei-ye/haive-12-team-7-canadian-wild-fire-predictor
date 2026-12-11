@@ -16,12 +16,28 @@ from src import config, data_fire
 
 def versions(rows):
     result = pd.DataFrame(rows, columns=["fire_id", "date", "size_ha"])
+    result["record_start"] = result.date
     result["latitude"] = 50.0
     result["longitude"] = -100.0
     return result
 
 
 class FireTests(unittest.TestCase):
+    def test_status_dates_export_without_reordering_reviewed_archive_observations(self):
+        records = versions([
+            ("grow", "2020-08-31T23:00:00", 10),
+            ("grow", "2020-09-03T12:00:00", 1000),
+            ("old", "2020-09-02T12:00:00", 1),
+            ("future", "2026-08-31T12:00:00", 1),
+        ])
+        records["date"] = ["2020-09-01T01:00:00", "2020-09-01T00:00:00",
+                           "2020-08-31T12:00:00", "2026-09-01T12:00:00"]
+        result = data_fire.standardize_records(records)
+        self.assertEqual(result.fire_id.tolist(), ["grow", "grow"])
+        self.assertEqual(result.date.tolist(), ["2020-09-01", "2020-09-01"])
+        self.assertEqual(result.is_large.tolist(), [1, 0])
+        self.assertEqual(result.became_large.tolist(), [0, 1])
+
     def test_three_histories_keep_only_initial_and_first_large_versions(self):
         records = versions([
             ("small", "2026-06-03T08:00:00", 900),
@@ -180,7 +196,8 @@ class FireTests(unittest.TestCase):
                 data_fire.standardize_records(records)
 
     def test_invalid_dates_identifiers_and_ambiguous_versions_fail(self):
-        for field, value, message in (("date", "invalid", "record_start"),
+        for field, value, message in (("date", "invalid", "status_date"),
+                                       ("record_start", "invalid", "record_start"),
                                        ("fire_id", " ", "identifiers")):
             with self.subTest(field=field):
                 records = versions([("fire", "2026-06-01", 1000)])
@@ -226,6 +243,8 @@ class FireTests(unittest.TestCase):
                 "latitude": [60] * 4, "longitude": [-115] * 4,
                 "record_start": ["2026-06-03T10:00:00", "2026-06-01T10:00:00",
                                  "2026-06-02T10:00:00", "2026-06-04T10:00:00"],
+                "status_date": ["2026-06-04T10:00:00", "2026-06-02T10:00:00",
+                                "2026-06-02T10:00:00", "2026-06-04T10:00:00"],
                 "fire_size": [1000, 0, -1, 2000],
                 "situation_report_date": ["2026-01-01"] * 4,
                 "stage_of_control_status": ["EX"] * 4,
@@ -240,7 +259,7 @@ class FireTests(unittest.TestCase):
             self.assertEqual(outputs, [target])
             actual = pd.read_csv(target)
             self.assertEqual(actual.columns.tolist(), list(config.FIRE_EVENT_COLUMNS))
-            self.assertEqual(actual.date.tolist(), ["2026-06-01", "2026-06-03"])
+            self.assertEqual(actual.date.tolist(), ["2026-06-02", "2026-06-04"])
             self.assertEqual(actual.is_large.tolist(), [0, 1])
             self.assertEqual(actual.became_large.tolist(), [1, 0])
             self.assertEqual(source.read_bytes(), original)

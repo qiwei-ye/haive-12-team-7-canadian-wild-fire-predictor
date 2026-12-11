@@ -40,6 +40,12 @@ class TreeExportTests(unittest.TestCase):
         self.assertLess(report.max_additivity_error.max(), 1e-7)
 
     def test_ciffc_rf_fits_only_small_cohort_and_exports_matching_sparse_and_full_scores(self):
+        self.ciffc_tree_exports('randomforest', randomforest)
+
+    def test_ciffc_xgb_fits_only_small_cohort_and_exports_matching_sparse_and_full_scores(self):
+        self.ciffc_tree_exports('xgboost', xgboost)
+
+    def ciffc_tree_exports(self, model_name, module):
         from src import baseline_ciffc
         from src.preprocessing import cell_ids
         dates = pd.date_range('2020-09-01', periods=7)
@@ -75,31 +81,34 @@ class TreeExportTests(unittest.TestCase):
             stack.enter_context(patch.object(config, 'TIME_WINDOWS', windows))
             stack.enter_context(patch.object(config, 'RANDOM_FOREST_PARAMETERS', {**config.RANDOM_FOREST_PARAMETERS, 'n_estimators': 5}))
             stack.enter_context(patch.object(config, 'CIFFC_RANDOM_FOREST_PARAM_GRID', {'max_depth': (3,), 'min_samples_leaf': (2,)}))
+            stack.enter_context(patch.object(config, 'XGBOOST_PARAMETERS', {**config.XGBOOST_PARAMETERS, 'n_estimators': 12, 'early_stopping_rounds': 3}))
+            stack.enter_context(patch.object(config, 'CIFFC_XGBOOST_PARAM_GRID', {'max_depth': (2,), 'min_child_weight': (1,), 'reg_lambda': (1,)}))
             stack.enter_context(patch.object(config, 'TREE_MODEL_N_JOBS', 1))
             stack.enter_context(patch.object(config, 'SHAP_SAMPLE_ROWS', 20))
             stack.enter_context(patch.object(config, 'SHAP_BACKGROUND_ROWS', 10))
             stack.enter_context(patch('src.baseline.transform_woe', side_effect=AssertionError('Trees must use raw predictors')))
             plots = stack.enter_context(patch.object(baseline_ciffc, 'export_ranking_plots'))
-            fit = stack.enter_context(patch.object(randomforest, 'fit_random_forest', wraps=randomforest.fit_random_forest))
-            model, _, performance = randomforest.run_classifier(source, output, source='ciffc', full_input_path=full_source)
+            fit_name = 'fit_random_forest' if model_name == 'randomforest' else 'fit_xgboost'
+            fit = stack.enter_context(patch.object(module, fit_name, wraps=getattr(module, fit_name)))
+            model, _, performance = module.run_classifier(source, output, source='ciffc', full_input_path=full_source)
             self.assertEqual(len(fit.call_args.args[0]), 48)
             np.testing.assert_array_equal(fit.call_args.args[1], y[:48])
             self.assertEqual(fit.call_args.kwargs, {'source': 'ciffc'})
             self.assertTrue(performance.target.eq('became_large').all())
             self.assertEqual(performance.rows.tolist(), [48, 12, 24])
-            self.assertEqual(plots.call_args.kwargs, {'model_name': 'randomforest'})
+            self.assertEqual(plots.call_args.kwargs, {'model_name': model_name})
             encoded_categories = model.named_steps['preprocessing'].named_transformers_['nominal'].categories_[0]
             np.testing.assert_array_equal(encoded_categories, [1, 2])
-            with xr.open_dataset(output / 'randomforest_probabilities.nc') as sparse, \
-                    xr.open_dataset(output / 'randomforest_probabilities_full.nc') as full:
+            with xr.open_dataset(output / f'{model_name}_probabilities.nc') as sparse, \
+                    xr.open_dataset(output / f'{model_name}_probabilities_full.nc') as full:
                 self.assertEqual(set(sparse.data_vars), {'became_large_probability', 'partition'})
                 self.assertEqual(sparse.became_large_probability.dims, ('observation',))
                 self.assertEqual(full.became_large_probability.dims, ('time', 'cell'))
                 np.testing.assert_array_equal(sparse.became_large_probability, full.became_large_probability.values[day, column])
-            shap_report = pd.read_csv(output / 'randomforest_shap.csv')
+            shap_report = pd.read_csv(output / f'{model_name}_shap.csv')
             self.assertTrue(shap_report.explained_output.eq('became_large_probability').all())
             self.assertTrue(shap_report.shap_units.eq('probability').all())
-            loaded = joblib.load(output / 'randomforest_model.joblib')
+            loaded = joblib.load(output / f'{model_name}_model.joblib')
             frame, _, _ = tree_models.load_selected_partition(source, 'test', source_name='ciffc')
             np.testing.assert_array_equal(loaded.predict_proba(frame), model.predict_proba(frame))
             self.assertFalse(list(root.rglob('*.partial.*')))

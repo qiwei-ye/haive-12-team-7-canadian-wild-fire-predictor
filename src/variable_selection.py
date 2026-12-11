@@ -138,7 +138,10 @@ def export_inputs(clean_dir, output_dir, selection, source_name="cwfis"):
         raise ValueError("Clean CSV inventory differs from the configured partition dates")
     desired = {output_dir / path.relative_to(clean_dir) for path in expected}
     existing = {path for partition in partitions for path in (output_dir / partition).glob("*.csv")}
-    if existing - desired:
+    stale = existing - desired
+    if stale and (not sparse or any(
+            pd.isna(pd.to_datetime(path.stem, format="%Y-%m-%d", errors="coerce"))
+            or path.parent.parent.resolve() != output_dir.resolve() for path in stale)):
         raise ValueError("Input destination has unexpected daily CSVs; choose an empty destination")
     for partition in partitions:
         (output_dir / partition).mkdir(parents=True, exist_ok=True)
@@ -207,6 +210,8 @@ def export_inputs(clean_dir, output_dir, selection, source_name="cwfis"):
         temporary.replace(output_dir / "merge_summary.json")
     finally:
         temporary.unlink(missing_ok=True)
+    for path in stale:
+        path.unlink()
     LOGGER.info("Saved %s daily CSVs and merged.nc under %s", len(entries), output_dir)
 
 

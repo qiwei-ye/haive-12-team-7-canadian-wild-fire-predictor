@@ -125,12 +125,12 @@ class CiffcBaselineTests(unittest.TestCase):
         full = xr.Dataset({baseline_ciffc.PROBABILITY: (('time', 'cell'), [[.1, .2], [.3, .4], [.5, .6], [.7, .8]])},
                           coords={'time': dates, 'cell': cells})
         cohort = xr.Dataset({'became_large': ('observation', [1, 1])},
-                            coords={'time': ('observation', dates[[0, 2]]), 'cell': ('observation', cells[[0, 1]])})
+                            coords={'time': ('observation', dates[[1, 3]]), 'cell': ('observation', cells[[0, 1]])})
         records = pd.DataFrame([
-            ['grew', 50.5, -100.5, '2020-09-01', 0, 1],
+            ['grew', 50.5, -100.5, '2020-09-02', 0, 1],
             ['grew', 50.5, -99.5, '2020-09-02', 1, 0],
             ['large', 50.5, -100.5, '2020-09-02', 1, 0],
-            ['future', 50.5, -99.5, '2020-09-03', 0, 1],
+            ['future', 50.5, -99.5, '2020-09-04', 0, 1],
             ['small', 50.5, -99.5, '2020-09-04', 0, 0],
         ], columns=config.FIRE_EVENT_COLUMNS)
         raw = pd.DataFrame([
@@ -150,7 +150,7 @@ class CiffcBaselineTests(unittest.TestCase):
             self.assertEqual(events.fire_id.tolist(), ['grew', 'future'])
             self.assertEqual(events.date.tolist(), list(dates[[1, 3]]))
             np.testing.assert_allclose(events.probability, [.3, .8])
-            self.assertEqual(summary['status_date_differs_from_observation_date'], 2)
+            self.assertEqual(summary['status_date_differs_from_observation_date'], 0)
             self.assertEqual(summary['unique_incident_markers'], 2)
             self.assertEqual(summary['growth_without_in_window_large_row'], 1)
             captures = {}
@@ -175,9 +175,8 @@ class CiffcBaselineTests(unittest.TestCase):
             unavailable = raw.copy()
             unavailable.loc[unavailable.id.eq(5), 'status_date'] = '2020-08-20T12:00:00'
             unavailable.to_csv(root / 'unavailable_status.csv', index=False)
-            retained, counts = baseline_ciffc.ranking_events(root / 'full.nc', root / 'cohort.nc', root / 'fire.csv', raw_path=root / 'unavailable_status.csv')
-            self.assertEqual(retained.fire_id.tolist(), ['grew'])
-            self.assertEqual(counts['excluded_unavailable_status_date'], 1)
+            with self.assertRaisesRegex(ValueError, 'first-known-small status dates'):
+                baseline_ciffc.ranking_events(root / 'full.nc', root / 'cohort.nc', root / 'fire.csv', raw_path=root / 'unavailable_status.csv')
             raw.loc[raw.id.eq(2), 'status_date'] = None
             raw.to_csv(root / 'missing_status.csv', index=False)
             with self.assertRaisesRegex(ValueError, 'no date fallback'):

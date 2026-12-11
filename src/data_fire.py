@@ -3,7 +3,8 @@
 Each fire contributes its first valid size observation and, if initially small,
 its first later observation at or above the configured large-fire threshold.
 Unknown sizes create no observation; published zeros and EX versions are eligible.
-Selection uses complete record_start timestamps before exporting calendar dates.
+Selection uses complete record_start timestamps; exported dates use status_date
+from those selected versions, without substituting report or archive dates.
 The full archive supplies event selection and later growth outcomes; exported
 observations cover the configured training/validation through testing windows.
 became_large labels small observations with a strictly later large observation;
@@ -61,7 +62,7 @@ def resolve_versions(records):
 
 def standardize_records(records):
     """Return at most two dated observations per fire from normalized versions."""
-    required = {"fire_id", "latitude", "longitude", "date", "size_ha"}
+    required = {"fire_id", "latitude", "longitude", "date", "record_start", "size_ha"}
     missing = required - set(records.columns)
     if missing:
         raise ValueError(f"CIFFC fire fields are missing: {sorted(missing)}")
@@ -69,10 +70,13 @@ def standardize_records(records):
     result["fire_id"] = result.fire_id.astype("string").str.strip()
     if (result.fire_id.isna() | result.fire_id.eq("")).any():
         raise ValueError("Missing national fire identifiers in CIFFC versions")
-    result["_observed_at"] = pd.to_datetime(result.date, format="mixed", errors="coerce", utc=True)
+    result["_observed_at"] = pd.to_datetime(result.record_start, format="mixed", errors="coerce", utc=True)
     if result._observed_at.isna().any():
         raise ValueError("Missing or invalid CIFFC record_start timestamps")
     result = resolve_versions(result)
+    result["_status_at"] = pd.to_datetime(result.date, format="mixed", errors="coerce", utc=True)
+    if result._status_at.isna().any():
+        raise ValueError("Missing or invalid CIFFC status_date timestamps; no date fallback is allowed")
     if result.duplicated(["fire_id", "_observed_at"]).any():
         raise ValueError("Duplicate CIFFC versions for the same fire and record_start timestamp")
 
@@ -101,7 +105,7 @@ def standardize_records(records):
         result[name] = values.where(np.isfinite(values) & values.between(*bounds))
         if result[name].isna().any():
             LOGGER.warning("%s observations have missing or invalid %s", int(result[name].isna().sum()), name)
-    result["date"] = result._observed_at.dt.strftime("%Y-%m-%d").astype("string")
+    result["date"] = result._status_at.dt.strftime("%Y-%m-%d").astype("string")
     result["is_large"] = result.size_ha.ge(config.LARGE_FIRE_THRESHOLD_HA).astype("int8")
     first_large_at = first_large.set_index("fire_id")["_observed_at"]
     later_large_at = first_large_at.reindex(result.fire_id).set_axis(result.index)
@@ -110,7 +114,9 @@ def standardize_records(records):
     ).astype("int8")
     start = config.TIME_WINDOWS["training_validation"][0]
     end = config.TIME_WINDOWS["testing"][1]
-    return result.loc[result.date.between(start, end), config.FIRE_EVENT_COLUMNS].reset_index(drop=True)
+    return result.loc[result.date.between(start, end)].sort_values(
+        ["_status_at", "fire_id", "_observed_at"], kind="stable"
+    ).loc[:, config.FIRE_EVENT_COLUMNS].reset_index(drop=True)
 
 
 def preprocess(output_dir=None):

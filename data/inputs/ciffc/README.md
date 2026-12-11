@@ -18,6 +18,9 @@ WoE and IV are documented in `outputs/ciffc/binning.csv`.
 - `merge_summary.json`: original coverage, units, target definitions, exclusions
   and partition counts, plus selected/dropped predictors and selection metadata.
 
+The date/time coordinates use the first-known-small version's `status_date`,
+matching processed events, cleaned rows and ranking markers.
+
 All dates, target labels, categories, predictor values and missing values are
 preserved. Days without eligible small-fire observations remain absent. No bins
 or WoE replace the raw predictors. The target is a retrospective growth outcome

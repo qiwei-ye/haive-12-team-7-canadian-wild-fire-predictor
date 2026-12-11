@@ -20,6 +20,10 @@ already-large fire in the same cell-day does not create a growth-positive label.
 Zero means no later large observation in the available archive, rather than a
 verified lifetime outcome. No additional censoring or size assumptions are applied.
 
+Dates are the first-known-small version's `status_date`, reduced to YYYY-MM-DD.
+Predictor joins and chronological partition membership use that same date,
+without report-date or archive-date substitution.
+
 Predictors are joined by exact date and cell from `data/clean/cwfis/merged.nc`:
 elevation (`MIN_ELEV`, `MAX_ELEV`, `MEAN_ELEV`, `ELEVDIFF`), categorical 2020
 `landcover`, historical climate (`hurs`, `pr`, `sfcWind`, `tas`), `30_day_pr`,

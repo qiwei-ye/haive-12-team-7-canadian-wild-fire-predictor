@@ -10,6 +10,7 @@ Usage: .venv/Scripts/python.exe run_pipeline.py preprocess [--only climate|geolo
        .venv/Scripts/python.exe run_pipeline.py train --model baseline
        .venv/Scripts/python.exe run_pipeline.py train --source ciffc --model baseline
        .venv/Scripts/python.exe run_pipeline.py train --source ciffc --model randomforest
+       .venv/Scripts/python.exe run_pipeline.py train --source ciffc --model xgboost
        .venv/Scripts/python.exe run_pipeline.py train --model randomforest
        .venv/Scripts/python.exe run_pipeline.py train --model xgboost
        .venv/Scripts/python.exe run_pipeline.py evaluate [--model baseline|randomforest|xgboost]
@@ -31,7 +32,8 @@ Fire preprocessing reduces CIFFC report versions into data/processed/fire/ciffc.
 Reviewed source-version rules resolve aliases and exclude invalid versions and
 incompatible earlier recording episodes; valid observation points are preserved.
 Each resolved history retains its first usable known-size observation and, if initially small, its
-first later observation at or above LARGE_FIRE_THRESHOLD_HA. Dates use record_start;
+first later observation at or above LARGE_FIRE_THRESHOLD_HA. Dates use status_date
+from the selected version; record_start still orders versions and growth;
 unknown sizes are skipped and EX versions remain eligible. The six output fields
 are fire_id, latitude, longitude, date, is_large, and became_large. became_large
 labels a small observation with a strictly later large observation; large rows
@@ -50,8 +52,8 @@ under data/clean/ciffc, with retrospective became_large targets aggregated by
 maximum across small fires in the same cell-day. No empty cell-days are added.
 Existing temporal partitions, grid exclusions and omitted dates are retained.
 Model training and selected-input defaults remain CWFIS. Train --source ciffc
-with --model baseline or --model randomforest fits became_large only on eligible first-small training cell-days,
-scores both the sparse cohort and full historical grid with that same model,
+fits the baseline and both challengers to became_large only on eligible first-small training cell-days,
+scores both the sparse cohort and full historical grid with each training-fitted model,
 and writes outputs/ciffc/<model>. Full-grid scores remain conditional on a
 hypothetical first-small observation. CIFFC rankings show only small-to-large
 incidents, scored on status_date of their first-known-small source version.
@@ -117,7 +119,7 @@ def main(argv=None):
     train.add_argument("--model", choices=("all", "baseline", "challengers", "randomforest", "xgboost"), default="all",
                        help="Default 'all': baseline, Random Forest, XGBoost; 'challengers': both ensembles")
     train.add_argument('--source', choices=('cwfis', 'ciffc'), default='cwfis',
-                       help='CIFFC supports --model baseline or randomforest for conditional small-fire growth')
+                       help='Fire cohort: full-grid CWFIS occurrence or CIFFC conditional small-fire growth')
     train.add_argument('--full-input', type=Path, help='CIFFC full-grid predictors; defaults to data/clean/cwfis/merged.nc')
     train.add_argument("--input", type=Path,
                        help="Selected predictor NetCDF, including targets and temporal partitions")
@@ -151,8 +153,6 @@ def main(argv=None):
                 return 1
         return 0
     if args.command == "train":
-        if args.source == 'ciffc' and args.model not in ('baseline', 'randomforest'):
-            parser.error('CIFFC fitting currently requires --model baseline or --model randomforest')
         if args.input is None:
             args.input = (config.CIFFC_INPUT_DATA_DIR if args.source == 'ciffc' else config.INPUT_DATA_DIR) / config.CLEAN_MERGED_FILENAME
         destinations = {"baseline": config.BASELINE_OUTPUTS_DIR,
@@ -161,6 +161,7 @@ def main(argv=None):
         if args.source == 'ciffc':
             destinations['baseline'] = config.CIFFC_BASELINE_OUTPUTS_DIR
             destinations['randomforest'] = config.CIFFC_RANDOM_FOREST_OUTPUTS_DIR
+            destinations['xgboost'] = config.CIFFC_XGBOOST_OUTPUTS_DIR
         names = (list(destinations) if args.model == "all" else
                  ["randomforest", "xgboost"] if args.model == "challengers" else [args.model])
         if args.output_dir is not None:

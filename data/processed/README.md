@@ -19,7 +19,9 @@ time windows; static predictors have no time dimension. Fire data retain event
 dates and point locations, with grid assignment performed during the clean merge.
 CIFFC fire preprocessing uses the full report-version archive to select events
 and determine later growth, then exports only 2020-09-01 to 2026-08-31, inclusive,
-from the configured training/validation and testing windows.
+from the configured training/validation and testing windows. Exported CIFFC dates
+use the selected version's `status_date`; archive order still determines event
+selection and retrospective growth.
 The retained legacy CWFIS artifact begins on 2017-09-01 and remains the source for
 existing clean tables. Historical climate processing begins on 2020-08-01.
 August climate observations are stored as lookback history, while clean modelling

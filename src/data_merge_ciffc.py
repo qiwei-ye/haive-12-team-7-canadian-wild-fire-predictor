@@ -86,7 +86,8 @@ def merge(processed_dir=None, predictor_dir=None, output_dir=None, boundary_path
     target_definition = (
         f"1 if any fire first observed small in this cell on this date is later recorded at "
         f">= {config.LARGE_FIRE_THRESHOLD_HA} ha in the available archive; otherwise 0. "
-        "Uses the processed retrospective outcome; zero does not verify absence of future growth.")
+        "Uses archive-ordered retrospective growth and first-small status dates; "
+        "zero does not verify absence of future growth.")
     records = pd.read_csv(fire_path, dtype={"fire_id": "string"}, keep_default_na=False)
     with xr.open_dataset(predictor_path) as source:
         if not pd.DatetimeIndex(source.time.values).equals(expected_dates):
@@ -177,8 +178,9 @@ def merge(processed_dir=None, predictor_dir=None, output_dir=None, boundary_path
                "longitude_resolution_degrees": config.TARGET_LONGITUDE_RESOLUTION_DEGREES,
                "time_sampling": "Daily dates, only cell-days with first-small CIFFC observations",
                "row_definition": "One eligible cell-day per observation; absent cell-days are not negative examples",
-               "tas_fill_definition": config.TAS_FILL_DEFINITION})
-    dataset.time.attrs = {"standard_name": "time", "long_name": "First-small observation calendar date"}
+               "tas_fill_definition": config.TAS_FILL_DEFINITION,
+               "event_date_definition": config.FIRE_EVENT_DATE_DEFINITION})
+    dataset.time.attrs = {"standard_name": "time", "long_name": "First-known-small status calendar date"}
     dataset.lat.attrs = {"standard_name": "latitude", "units": units["lat"]}
     dataset.lon.attrs = {"standard_name": "longitude", "units": units["lon"]}
     encoding = {name: {"zlib": True, "complevel": 4} for name in [*names, target]}
@@ -195,6 +197,7 @@ def merge(processed_dir=None, predictor_dir=None, output_dir=None, boundary_path
         temporary.unlink(missing_ok=True)
     summary = {
         "target": target, "columns": list(frame), "units": units, "definitions": {**descriptions, target: target_definition},
+        "event_date_definition": config.FIRE_EVENT_DATE_DEFINITION,
         "source_files": sources, "fire_sources": ["CIFFC"], "climate_source": config.HISTORICAL_CLIMATE_SOURCE,
         "split_method": "Existing chronological whole-date partitions; no additional split",
         "retained_grid_cells": grid.sizes["cell"], "observed_cells": int(frame.cell.nunique()),

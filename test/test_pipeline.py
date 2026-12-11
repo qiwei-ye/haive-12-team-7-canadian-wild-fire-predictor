@@ -16,6 +16,29 @@ from src import config
 
 
 class TreePipelineTests(unittest.TestCase):
+    def test_ciffc_all_and_challengers_dispatch_to_ciffc_model_directories(self):
+        destinations = {'baseline': config.CIFFC_BASELINE_OUTPUTS_DIR,
+                        'randomforest': config.CIFFC_RANDOM_FOREST_OUTPUTS_DIR,
+                        'xgboost': config.CIFFC_XGBOOST_OUTPUTS_DIR}
+        for choice, names in (('all', list(destinations)), ('challengers', ['randomforest', 'xgboost'])):
+            modules = [Mock() for _ in names]
+            with self.subTest(choice=choice), patch.object(config, 'CIFFC_INPUT_DATA_DIR', self.root), \
+                    patch.object(run_pipeline.importlib, 'import_module', side_effect=modules) as loader:
+                self.assertEqual(run_pipeline.main(['train', '--source', 'ciffc', '--model', choice]), 0)
+            self.assertEqual(loader.call_args_list, [call('src.' + name) for name in names])
+            for name, module in zip(names, modules):
+                module.run_classifier.assert_called_once_with(input_path=self.inputs, output_dir=destinations[name],
+                                                               source='ciffc', full_input_path=None)
+
+    def test_ciffc_xgboost_dispatch_uses_separate_source_and_outputs(self):
+        with patch.object(config, 'CIFFC_INPUT_DATA_DIR', self.root), \
+                patch.object(run_pipeline.importlib, 'import_module') as loader:
+            self.assertEqual(run_pipeline.main(['train', '--source', 'ciffc', '--model', 'xgboost']), 0)
+        loader.assert_called_once_with('src.xgboost')
+        loader.return_value.run_classifier.assert_called_once_with(
+            input_path=self.inputs, output_dir=config.CIFFC_XGBOOST_OUTPUTS_DIR,
+            source='ciffc', full_input_path=None)
+
     def test_ciffc_randomforest_dispatch_uses_separate_source_and_outputs(self):
         with patch.object(config, 'CIFFC_INPUT_DATA_DIR', self.root), \
                 patch.object(run_pipeline.importlib, 'import_module') as loader:

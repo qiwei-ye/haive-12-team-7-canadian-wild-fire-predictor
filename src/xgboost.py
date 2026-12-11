@@ -1,8 +1,9 @@
 """XGBoost on selected raw predictors; no binning or WoE.
 
 Fit explicitly: .venv/Scripts/python.exe -m src.xgboost --fit
+CIFFC fit: .venv/Scripts/python.exe -m src.xgboost --fit --source ciffc
 
-The configured 18 candidates use five shuffled stratified training-only folds.
+The source-specific grids use five shuffled stratified training-only folds.
 Learning rate and column sampling stay fixed at their configured values.
 Early stopping monitors log loss on a separate subset of each fold's training
 rows; the outer scoring fold and dated validation/test partitions are excluded.
@@ -38,7 +39,7 @@ def build_estimator(**parameters):
     )
 
 
-def fit_xgboost(features, target):
+def fit_xgboost(features, target, source="cwfis"):
     """Tune with nested training-only stopping sets, then refit every training row.
 
     Each outer training fold reserves the configured VALIDATION_FRACTION for
@@ -47,11 +48,14 @@ def fit_xgboost(features, target):
     partition is needed to choose parameters, stopping rounds, or the final fit.
     """
     target = validate_training_data(features, target)
+    if source not in ('cwfis', 'ciffc'):
+        raise ValueError(f'Unknown XGBoost source: {source}')
+    grid = config.CIFFC_XGBOOST_PARAM_GRID if source == 'ciffc' else config.XGBOOST_PARAM_GRID
     if not 0 < config.VALIDATION_FRACTION < 1:
         raise ValueError("Early-stopping fraction must be between zero and one")
-    if {"random_state", "n_jobs", "n_estimators", "early_stopping_rounds"}.intersection(config.XGBOOST_PARAM_GRID):
+    if {"random_state", "n_jobs", "n_estimators", "early_stopping_rounds"}.intersection(grid):
         raise ValueError("Set the seed, workers, round limit, and patience in their fixed configuration, not the grid")
-    candidates = list(ParameterGrid(config.XGBOOST_PARAM_GRID))
+    candidates = list(ParameterGrid(grid))
     if not candidates:
         raise ValueError("XGBoost needs at least one parameter configuration")
     max_rounds = config.XGBOOST_PARAMETERS["n_estimators"]
@@ -122,27 +126,35 @@ def fit_xgboost(features, target):
     return pipeline, cv
 
 
-def run_classifier(input_path=None, output_dir=None):
+def run_classifier(input_path=None, output_dir=None, source="cwfis", full_input_path=None):
+    if source not in ('cwfis', 'ciffc'):
+        raise ValueError(f'Unknown XGBoost source: {source}')
+    input_dir = config.CIFFC_INPUT_DATA_DIR if source == 'ciffc' else config.INPUT_DATA_DIR
+    destination = config.CIFFC_XGBOOST_OUTPUTS_DIR if source == 'ciffc' else config.XGBOOST_OUTPUTS_DIR
+    fit = (lambda features, target: fit_xgboost(features, target, source=source)) if source == 'ciffc' else fit_xgboost
     return run_tree_classifier(
-        "xgboost", fit_xgboost,
-        input_path if input_path is not None else config.INPUT_DATA_DIR / config.CLEAN_MERGED_FILENAME,
-        output_dir if output_dir is not None else config.XGBOOST_OUTPUTS_DIR,
+        "xgboost", fit,
+        input_path if input_path is not None else input_dir / config.CLEAN_MERGED_FILENAME,
+        output_dir if output_dir is not None else destination,
         importance_type="normalized_gain; summed_across_one_hot_columns",
+        source_name=source, full_input_path=full_input_path,
     )
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--fit", action="store_true", help="Run training-only CV, refit, and export partition results")
-    parser.add_argument("--input", type=Path, default=config.INPUT_DATA_DIR / config.CLEAN_MERGED_FILENAME)
-    parser.add_argument("--output-dir", type=Path, default=config.XGBOOST_OUTPUTS_DIR)
+    parser.add_argument('--source', choices=('cwfis', 'ciffc'), default='cwfis')
+    parser.add_argument("--input", type=Path, help='Default: data/inputs/<source>/merged.nc')
+    parser.add_argument("--output-dir", type=Path, help='Default: outputs/<source>/xgboost')
+    parser.add_argument('--full-input', type=Path, help='CIFFC full-grid predictors; default: data/clean/cwfis/merged.nc')
     args = parser.parse_args(argv)
     if not args.fit:
         parser.print_help()
         return 0
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     try:
-        run_classifier(args.input, args.output_dir)
+        run_classifier(args.input, args.output_dir, source=args.source, full_input_path=args.full_input)
     except (ValueError, OSError) as error:
         LOGGER.error("XGBoost failed: %s", error)
         return 1

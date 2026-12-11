@@ -29,6 +29,7 @@ CIFFC_BASELINE_OUTPUTS_DIR = CIFFC_OUTPUTS_DIR / "baseline"
 RANDOM_FOREST_OUTPUTS_DIR = OUTPUTS_DIR / "randomforest"
 CIFFC_RANDOM_FOREST_OUTPUTS_DIR = CIFFC_OUTPUTS_DIR / "randomforest"
 XGBOOST_OUTPUTS_DIR = OUTPUTS_DIR / "xgboost"
+CIFFC_XGBOOST_OUTPUTS_DIR = CIFFC_OUTPUTS_DIR / "xgboost"
 
 RANDOM_SEED = 42
 TRAIN_FRACTION = 0.8
@@ -113,13 +114,17 @@ FIRE_EVENT_COLUMNS = ("fire_id", "latitude", "longitude", "date", "is_large", "b
 FIRE_EVENT_SOURCE = {
     "relative_path": "CIFFC/ciffc_timeseries_2020_2026.csv",
     "output_filename": "ciffc.csv",
-    "status_date_column": "status_date",
     "columns": {
         "id": "version_id",
         "national_fire_id": "fire_id", "latitude": "latitude", "longitude": "longitude",
-        "record_start": "date", "fire_size": "size_ha",
+        "record_start": "record_start", "status_date": "date", "fire_size": "size_ha",
     },
 }
+FIRE_EVENT_DATE_DEFINITION = (
+    "Calendar date of status_date on the selected first-known-size or first-large source version; "
+    "timestamps interpreted in UTC. Archive record_start orders versions and later growth; "
+    "no report-date or archive-date fallback."
+)
 
 # Reviewed source-version identity/location repairs; see processed/fire/README.md.
 # Each entry is (expected source fire ID, record_start, latitude, longitude,
@@ -370,3 +375,4 @@ XGBOOST_PARAM_GRID = {
     "min_child_weight": (5, 10),
     "reg_lambda": (10, 50, 100),
 }
+CIFFC_XGBOOST_PARAM_GRID = XGBOOST_PARAM_GRID.copy()
