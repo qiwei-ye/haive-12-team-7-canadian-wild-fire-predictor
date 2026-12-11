@@ -2,7 +2,7 @@
 
 ## Introduction
 
-This project constructs daily Canadian wildfire datasets and fits a weight-of-evidence logistic baseline, Random Forest, and XGBoost. It retains the original CWFIS large-fire occurrence models as retrospective comparisons and uses CIFFC conditional small-fire growth models for prediction without requiring future fire-history inputs or assumptions about future small-fire incidents. Outputs include probabilities, evaluation tables, SHAP summaries, ranking graphs, and frozen CIFFC XGBoost scores for September 2026 through August 2027.
+This project constructs daily Canadian wildfire datasets and fits a weight-of-evidence logistic baseline, Random Forest, and XGBoost. It retains the original CWFIS large-fire occurrence models as retrospective comparisons and uses CIFFC conditional small-fire growth models for prediction without requiring future fire-history inputs or assumptions about future small-fire incidents. Outputs include probabilities, evaluation tables, SHAP summaries, ranking graphs, and frozen CIFFC Random Forest scores for September 2026 through August 2027. Random Forest is selected by validation recall under the seasonal daily flagging rule.
 
 ## Data and attribution
 
@@ -129,9 +129,19 @@ XGBoost adds histogram-based trees to a logistic margin, p=σ(Σₘfₘ(x)). It 
 
 ### Evaluation and explanations
 
-All models export ROC-AUC, binary log loss, and Brier score, N⁻¹Σᵢ(pᵢ−yᵢ)², by partition. Training metrics are in-sample; validation and test metrics use the same final training-fitted model. No cost threshold, flag quota, or confusion-matrix decision rule is applied.
+All models export ROC-AUC, binary log loss, and Brier score, N⁻¹Σᵢ(pᵢ−yᵢ)², by partition. Training metrics are in-sample; validation and test metrics use the same final training-fitted model. CIFFC models are additionally compared under a daily geographic flag quota, without a cost-optimized probability threshold.
 
-Training CV tunes each model's hyperparameters using the criteria described above. The **final prediction model is selected by the highest validation ROC-AUC among the CIFFC models**. Test performance is reported after selection and is not a selection criterion. The selected training-fitted model is frozen for future scoring; validation rows are not added to its fit.
+Let x be the calendar day of year, with January 1 = 1 and leap days retained. The percentage of grid cells to flag is
+
+$$
+y(x)=\frac{40}{1+0.5((x-180)/25)^2}.
+$$
+
+Each day, rank all 2,168 retained cells by predicted conditional growth probability, take the top k=⌈2,168y(x)/100⌉ cells, and include every cell tied at the cutoff. Actual coverage can therefore exceed the rounded quota. `CIFFC_FLAGGING_POLICY` in `src/config.py` holds these parameters.
+
+Capture rate is **recall**: flagged growth-positive first-small cell-days divided by all growth-positive first-small cell-days in the partition. Confusion counts, precision, recall, F1, accuracy, and false-positive rate use only observed first-small cell-days; unobserved grid cells are not labelled negative. Grid-wide flag counts and coverage are reported separately. Metrics aggregate cell-days across each partition rather than averaging daily recalls.
+
+Training CV continues to tune each model's hyperparameters using the criteria described above. The **final prediction model is selected by the highest validation recall under this flagging rule**. `outputs/ciffc/flagging_performance.csv` compares all three models and records the selection; the current winner is **Random Forest**. The default prediction command reads this report. Test recall is reported after selection and is not a model-selection criterion. The selected training-fitted model remains frozen; validation rows are not added to its fit.
 
 SHAP values explain **positive-class probability** for every model: p(x)=E[p(X)]+Σⱼφⱼ(x). The baseline uses exact interventional enumeration and trees use interventional TreeSHAP. Encoded land-cover contributions are summed back to the original variable. Each cohort uses the same seed-42 sample of up to 5,000 training rows and background of up to 100 training rows across models. CSVs report mean absolute and signed contributions; 0.01 corresponds to one probability percentage point. Explanations describe model associations, not causal effects.
 
@@ -166,19 +176,29 @@ The tables below summarize the saved fits. Compare models within a cohort: their
 | CIFFC | Random Forest | 0.8348 | 0.8141 | 0.8173 | 0.201961 | 0.054298 |
 | CIFFC | XGBoost | 0.8982 | 0.8367 | 0.8322 | 0.188317 | 0.051961 |
 
-The final CIFFC prediction model is **XGBoost**, selected for its highest validation ROC-AUC, **0.8367**. Its test ROC-AUC is 0.8322; XGBoost also has the lowest test log loss in each cohort. CWFIS scores remain retrospective comparisons, subject to the fire-history timing issues described under Conditional prediction objective. The CIFFC forest improves ranking over the logistic baseline while worsening log loss and Brier score. The CIFFC XGBoost training-to-test gap remains substantial; the saved temporal holdouts alone do not separate overfitting from changes between fire seasons.
+The flagging comparison uses the seasonal quota defined above:
 
-![CIFFC XGBoost ROC curves by partition](outputs/ciffc/xgboost/xgboost_performance.png)
+| CIFFC model | Training recall | Validation recall | Test recall |
+| --- | ---: | ---: | ---: |
+| Logistic baseline | 80.16% (994/1,240) | 77.86% (218/280) | 76.92% (230/299) |
+| Random Forest | 89.52% (1,110/1,240) | **86.79% (243/280)** | **82.94% (248/299)** |
+| XGBoost | 91.37% (1,133/1,240) | 85.71% (240/280) | 77.59% (232/299) |
 
-Temperature has the largest mean absolute probability-scale SHAP contribution in all six fits. The next prominent CWFIS factors are recent neighbourhood fire area and humidity; CIFFC XGBoost next emphasizes land cover and minimum district elevation. Importance depends on the cohort, correlated predictors, and sampled training background.
+The final CIFFC prediction model is **Random Forest**, selected by validation recall. Its margin over XGBoost is three validation-positive cell-days. Average full-grid coverage is 10.66–10.86% across models and partitions, including cutoff ties. The CSV supplies the corresponding confusion counts, precision, F1, false-positive rate, and coverage accounting.
 
-![CIFFC XGBoost training-sample SHAP importance](outputs/ciffc/xgboost/xgboost_shap.png)
+XGBoost retains the highest CIFFC validation ROC-AUC and lowest test log loss; those metrics do not select the model under the capture objective. CWFIS scores remain retrospective comparisons, subject to the fire-history timing issues described under Conditional prediction objective. The CIFFC forest improves ranking over the logistic baseline while worsening log loss and Brier score. Training-to-test gaps alone do not separate overfitting from changes between fire seasons.
+
+![CIFFC Random Forest ROC curves by partition](outputs/ciffc/randomforest/randomforest_performance.png)
+
+Temperature has the largest mean absolute probability-scale SHAP contribution in all six fits. The next prominent CWFIS factors are recent neighbourhood fire area and humidity; CIFFC Random Forest next emphasizes land cover and humidity. Importance depends on the cohort, correlated predictors, and sampled training background.
+
+![CIFFC Random Forest training-sample SHAP importance](outputs/ciffc/randomforest/randomforest_shap.png)
 
 Historical ranking graphs cover September–August, with daily maximum, median, and 75th-percentile scores on a log scale. CIFFC event markers refer only to small fires that later grew large, located on the first-small status date; standalone first-large fires are not plotted.
 
-![Frozen CIFFC XGBoost future daily probability distribution](outputs/prediction/xgboost_prediction.png)
+![Frozen CIFFC Random Forest future daily probability distribution](outputs/prediction/randomforest_prediction.png)
 
-The future export contains 779,640 scored cell-days and 11,680 missing scores across 365 dates. Its mean across scored cell-days is 1.90%. Daily minimum, 25th percentile, median, 75th percentile, 90th percentile, and maximum summarize the 2,136 supported cells; shading shows the interquartile range. These conditional scores have no observed future target for evaluation and do not imply an expected count of fire occurrences.
+The selected Random Forest future export contains 779,640 scored cell-days and 11,680 missing scores across 365 dates. Its mean across scored cell-days is 3.79%. Daily minimum, 25th percentile, median, 75th percentile, 90th percentile, and maximum summarize the 2,136 supported cells; shading shows the interquartile range. Baseline and XGBoost comparison exports use the same dates, cells, missing-value handling, and graph summaries. These conditional scores have no observed future target for evaluation and do not imply an expected count of fire occurrences.
 
 ## Setup and reproduction
 
@@ -214,16 +234,22 @@ foreach ($cohort in @('cwfis', 'ciffc')) {
 }
 ```
 
-`train --model baseline`, `--model randomforest`, or `--model xgboost` fits one model; `--model challengers` fits both ensembles. Full searches on the CWFIS grid can take hours. The validation partition selects the final model by ROC-AUC and is not the XGBoost inner early-stopping subset. Model outputs are written under `outputs/<cohort>/<model>/`.
+`train --model baseline`, `--model randomforest`, or `--model xgboost` fits one model; `--model challengers` fits both ensembles. Full searches on the CWFIS grid can take hours. The validation partition selects the final CIFFC model by recall under the daily flagging rule and is not the XGBoost inner early-stopping subset. Model outputs are written under `outputs/<cohort>/<model>/`.
 
-Prepare and score future inputs with the saved CIFFC XGBoost pipeline:
+Build the comparison and selection report from the saved full-grid probabilities:
+
+```powershell
+.venv/Scripts/python.exe -B run_pipeline.py flagging
+```
+
+Prepare and score future inputs with the selected frozen CIFFC pipeline:
 
 ```powershell
 .venv/Scripts/python.exe -B run_pipeline.py prediction
 .venv/Scripts/python.exe -B run_pipeline.py predict
 ```
 
-The second command loads `outputs/ciffc/xgboost/xgboost_model.joblib`; it does not refit preprocessing, trees, or a calibration layer. It records the model SHA-256 digest in the prediction NetCDF. Incomplete predictor rows remain unscored.
+The second command reads validation recall from `flagging_performance.csv` and currently selects Random Forest. Use `predict --model baseline`, `predict --model xgboost`, or `predict --model all` to export comparison models as well. Tree models load their saved CIFFC pipelines; the baseline uses `baseline_coefficients.csv` and the saved, already-smoothed `baseline_woe.csv` directly, preserving raw predictor precision at bin boundaries. No model, encoder, bins, or calibration layer is fitted. Each prediction NetCDF records model-artifact SHA-256 digests; incomplete predictor rows remain unscored. Future NetCDFs contain probabilities; the flagging CSV evaluates the policy on historical observations.
 
 Run the synthetic checks without national-data processing or full model searches:
 
@@ -256,8 +282,8 @@ Paths below link to folders. Clean and selected-input folders contain daily CSVs
 | [data/inputs/ciffc/](data/inputs/ciffc/) | Selected raw predictors and growth targets, preserving the sparse cohort. |
 | [data/prediction/](data/prediction/) | Future selected CIFFC inputs on every retained cell-day, without targets. |
 | [outputs/cwfis/](outputs/cwfis/) | Binning and selection reports; `baseline/`, `randomforest/`, and `xgboost/` contain model results. |
-| [outputs/ciffc/](outputs/ciffc/) | Binning and selection reports; model subfolders also include full historical-grid conditional scores. |
-| [outputs/prediction/](outputs/prediction/) | Frozen XGBoost future probability NetCDF and daily distribution PNG. |
+| [outputs/ciffc/](outputs/ciffc/) | Binning and variable-selection reports, `flagging_performance.csv`, and model subfolders with full historical-grid conditional scores. |
+| [outputs/prediction/](outputs/prediction/) | Frozen baseline, Random Forest, and XGBoost future probability NetCDFs and daily distribution PNGs. |
 
 Model subfolders contain performance CSVs and ROC figures, probability NetCDFs, SHAP tables/figures, and September-August ranking plots. The baseline adds coefficients and model WoE; tree ensembles add fitted pipelines, CV results, and feature importances. Probability exports contain no predictors. Dense grids use `(time, cell)`; the CIFFC observation cohort uses `observation` with per-row dates, cell IDs, and coordinates.
 
@@ -268,9 +294,10 @@ Model subfolders contain performance CSVs and ROC figures, probability NetCDFs, 
 - Historical temperature filling uses future observations within three days and can cross partition boundaries. It is retrospective treatment, not an operational as-of-time weather feed. Other unavailable information remains missing.
 - Zero CWFIS occurrence labels mean no qualifying reported event, not verified fire absence.
 - CIFFC versions start after some fires' true onset, locations may be refined, and `status_date` may lag report dates. Growth labels use later versions from the available archive. An apparently non-growing small fire can be right-censored; zero does not establish that it never becomes large.
-- CIFFC is trained on observed first-small cell-days. Scoring an entire grid can extrapolate beyond the geographic and predictor support represented by that cohort.
+- CIFFC is trained on observed first-small cell-days. Scoring an entire grid can extrapolate beyond the geographic and predictor support represented by that cohort. Geographic flagging recall also depends on where first-small observations occur.
 - Target-aware binning and IV selection precede CV and use the complete training partition. CV is therefore conditional on those choices. Shuffled row folds also share seasons and nearby locations; the dated validation/test partitions are the temporal checks.
 - Very high CWFIS IV reflects the sparse, seasonal target and may also reflect retrospective fire-area information. Infinite categorical IV is a pure-bin accounting result; CIFFC logistic smoothing prevents infinite model inputs without making the empirical IV finite.
-- The tree ensembles have no probability calibration layer or binary flagging rule. ROC-AUC measures ranking; probability accuracy must also be assessed through log loss and Brier score.
+- The tree ensembles have no probability calibration layer. Higher recall under the daily flagging quota does not establish better probability accuracy; log loss and Brier score remain separate checks.
+- The flagging curve was explored using historical partition results. The model comparison selects by validation recall, while test capture remains a retrospective policy comparison requiring confirmation on a fresh period.
 - CanESM5 supplies one SSP5-8.5 climate-projection member, not an initialized daily weather forecast. Its reconstructed-to-simulated predictor shift and unsupported 32 cells limit interpretation of future scores. Scenario, timing, and model uncertainty are not represented by that single member.
 - Exact numerical reproduction depends on the same source snapshots, software versions, and execution environment. Parallel floating-point reductions can vary in their last bits despite a fixed seed. Mutable operational feeds cannot reconstruct a removed snapshot from a latest-data URL alone. Raw data remain ignored because the GitHub LFS allowance is insufficient for the local archive.

@@ -1,4 +1,4 @@
-"""Apply the frozen CIFFC XGBoost pipeline to future inputs without refitting."""
+"""Score future inputs with the frozen CIFFC models and summarize probabilities."""
 
 import hashlib
 import json
@@ -8,6 +8,7 @@ from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
+from scipy.special import expit
 import xarray as xr
 from threadpoolctl import threadpool_limits
 
@@ -16,6 +17,7 @@ from .baseline_ciffc import PROBABILITY
 
 
 LOGGER = logging.getLogger(__name__)
+MODEL_LABELS = {"baseline": "Logistic baseline", "randomforest": "Random Forest", "xgboost": "XGBoost"}
 
 
 def daily_probability_summary(probabilities):
@@ -36,7 +38,7 @@ def daily_probability_summary(probabilities):
     return frame
 
 
-def plot_daily_probabilities(probability_path, output_path):
+def plot_daily_probabilities(probability_path, output_path, model_name="xgboost"):
     """Plot daily cell distributions on the same log-probability scale as rankings."""
     from matplotlib import dates as mdates
     from matplotlib.backends.backend_agg import FigureCanvasAgg
@@ -65,7 +67,7 @@ def plot_daily_probabilities(probability_path, output_path):
                   linewidth=1.5 if name in ("median", "max") else 1.1, label=label)
     axis.set(xlim=(summary.index[0], summary.index[-1]), xlabel="Forecast date",
              ylabel="Conditional growth probability (log scale)",
-             title=f"CIFFC XGBoost: {summary.index[0]:%Y-%m-%d} to {summary.index[-1]:%Y-%m-%d}")
+             title=f"CIFFC {MODEL_LABELS[model_name]}: {summary.index[0]:%Y-%m-%d} to {summary.index[-1]:%Y-%m-%d}")
     axis.set_yscale("log", nonpositive="mask")
     axis.set_ylim(max(float(positive.min()) / 1.25, np.finfo(float).tiny), 1.)
     axis.yaxis.set_major_locator(LogLocator(base=10, numticks=12))
@@ -96,19 +98,55 @@ def plot_daily_probabilities(probability_path, output_path):
     return output_path
 
 
-def predict_xgboost(input_path=None, model_path=None, output_dir=None):
-    """Use the saved preprocessing/model unchanged; keep incomplete rows unscored."""
+def predict_model(input_path=None, model_path=None, output_dir=None, model_name=None):
+    """Use saved coefficients/WoE or a fitted tree pipeline; never fit on future data."""
+    if model_name is None:
+        from .flagging import select_model
+
+        report = config.CIFFC_FLAGGING_PERFORMANCE_PATH
+        if not report.is_file():
+            raise FileNotFoundError(f"Flagging report missing: {report}; run run_pipeline.py flagging first")
+        model_name = select_model(pd.read_csv(report, float_precision="round_trip"))
+    if model_name not in MODEL_LABELS:
+        raise ValueError(f"Unknown prediction model: {model_name}")
+    label = MODEL_LABELS[model_name]
     input_path = Path(input_path) if input_path is not None else config.PREDICTION_DATA_DIR / "ciffc.nc"
-    model_path = Path(model_path) if model_path is not None else config.CIFFC_XGBOOST_OUTPUTS_DIR / "xgboost_model.joblib"
+    filename = config.BASELINE_COEFFICIENTS_PATH.name if model_name == "baseline" else f"{model_name}_model.joblib"
+    model_path = Path(model_path) if model_path is not None else config.source_paths("ciffc")[model_name] / filename
     output_dir = Path(output_dir) if output_dir is not None else config.PREDICTION_OUTPUTS_DIR
     if output_dir.resolve().is_relative_to(config.DATA_DIR.resolve()):
         raise ValueError("Prediction outputs must be separate from source data")
     model_hash = hashlib.sha256(model_path.read_bytes()).hexdigest()
-    model = joblib.load(model_path)
-    names = list(model.feature_names_in_)
-    positive = np.flatnonzero(np.asarray(model.classes_) == 1)
-    if positive.size != 1:
-        raise ValueError("The frozen model must have a positive class labelled 1")
+    encoding_metadata = {}
+    if model_name == "baseline":
+        from .baseline import transform_woe
+
+        coefficients = pd.read_csv(model_path, float_precision="round_trip")
+        if not {"variable", "coefficient", "target"}.issubset(coefficients.columns):
+            raise ValueError("Saved baseline coefficients require variable, coefficient, and target fields")
+        if (coefficients.variable.duplicated().any() or coefficients.variable.eq("intercept").sum() != 1
+                or not np.isfinite(coefficients.coefficient).all()
+                or not coefficients.target.eq(config.FIRE_EVENT_COLUMNS[-1]).all()):
+            raise ValueError("Saved baseline must have unique finite coefficients, one intercept, and the CIFFC growth target")
+        coefficients = coefficients.set_index("variable").coefficient
+        intercept = float(coefficients.loc["intercept"])
+        coefficients = coefficients.drop("intercept")
+        names = coefficients.index.tolist()
+        woe_path = model_path.with_name(config.BASELINE_WOE_FILENAME)
+        woe_hash = hashlib.sha256(woe_path.read_bytes()).hexdigest()
+        bins = pd.read_csv(woe_path, float_precision="round_trip")
+        required = {"variable", "bin_id", "bin_type", "lower_bound", "upper_bound", "category", "woe", "target"}
+        if not required.issubset(bins.columns):
+            raise ValueError(f"Saved model WoE fields missing: {sorted(required - set(bins.columns))}")
+        if set(bins.variable) != set(names) or not bins.target.eq(config.FIRE_EVENT_COLUMNS[-1]).all():
+            raise ValueError("Saved model WoE must match the baseline predictors and CIFFC growth target")
+        encoding_metadata = {"woe_path": str(woe_path.resolve()), "woe_sha256": woe_hash}
+    else:
+        model = joblib.load(model_path)
+        names = list(model.feature_names_in_)
+        positive = np.flatnonzero(np.asarray(model.classes_) == 1)
+        if positive.size != 1:
+            raise ValueError("The frozen model must have a positive class labelled 1")
     with xr.open_dataset(config.PROCESSED_DATA_DIR / "grid.nc") as opened:
         grid = opened.load()
     dates = pd.date_range(*config.TIME_WINDOWS["forecasting"], freq=config.TARGET_FREQUENCY)
@@ -132,7 +170,9 @@ def predict_xgboost(input_path=None, model_path=None, output_dir=None):
         for start in range(0, len(dates), config.PROCESSING_TIME_CHUNK):
             stop = min(start + config.PROCESSING_TIME_CHUNK, len(dates))
             subset = source.isel(observation=slice(start * cell_count, stop * cell_count))
-            frame = pd.DataFrame({name: subset[name].values for name in names}).astype(np.float32)
+            frame = pd.DataFrame({name: subset[name].values for name in names})
+            if model_name != "baseline":
+                frame = frame.astype(np.float32)
             complete = np.isfinite(frame.to_numpy()).all(axis=1)
             for name in set(config.VARIABLE_SELECTION_NOMINAL_PREDICTORS) & set(names):
                 categories = frame.loc[complete, name].to_numpy()
@@ -140,26 +180,35 @@ def predict_xgboost(input_path=None, model_path=None, output_dir=None):
                     raise ValueError(f"Nominal predictor {name} must retain integer category codes")
             if complete.any():
                 with threadpool_limits(limits=1):
-                    probabilities = model.predict_proba(frame.loc[complete])[:, positive[0]]
+                    if model_name == "baseline":
+                        # Use the saved smoothed WoE directly, retaining raw precision at bin boundaries.
+                        encoded = transform_woe(frame.loc[complete], bins)
+                        probabilities = expit(intercept + encoded @ coefficients.to_numpy())
+                    else:
+                        probabilities = model.predict_proba(frame.loc[complete])[:, positive[0]]
                 if not np.isfinite(probabilities).all() or ((probabilities < 0) | (probabilities > 1)).any():
                     raise ValueError("Frozen-model probabilities must be finite values in [0, 1]")
                 values[start:stop].reshape(-1)[complete] = probabilities
-            LOGGER.info("Frozen XGBoost scoring: %s/%s dates", stop, len(dates))
+            LOGGER.info("Frozen %s scoring: %s/%s dates", label, stop, len(dates))
         attributes = {name: source.attrs[name] for name in
                       ("crs", "latitude_resolution_degrees", "longitude_resolution_degrees", "climate_source")}
     if hashlib.sha256(model_path.read_bytes()).hexdigest() != model_hash:
         raise ValueError("Frozen model file changed during prediction")
+    if model_name == "baseline" and hashlib.sha256(woe_path.read_bytes()).hexdigest() != woe_hash:
+        raise ValueError("Frozen model WoE changed during prediction")
     dataset = xr.Dataset(
         {PROBABILITY: (("time", "cell"), values, {"units": "1", "valid_min": 0., "valid_max": 1.,
                       "long_name": "Conditional probability of later large growth given a first-small fire observation today"}),
          "partition": ("time", np.repeat("forecasting", len(dates)), {"labels": "forecasting"})},
         coords={"time": dates, **grid.coords},
-        attrs={**attributes, "title": "Frozen CIFFC XGBoost future conditional-growth probabilities",
+        attrs={**attributes, "title": f"Frozen CIFFC {label} future conditional-growth probabilities",
                "model_path": str(model_path.resolve()), "model_sha256": model_hash,
+               **encoding_metadata,
                "input_path": str(input_path.resolve()), "selected_predictors": json.dumps(names),
                "prediction_start_date": config.TIME_WINDOWS["forecasting"][0],
                "prediction_end_date": config.TIME_WINDOWS["forecasting"][1],
-               "fitting": "No refitting, calibration or encoding changes; saved training-fitted pipeline only",
+               "fitting": ("No refitting or encoding changes; saved training-fitted coefficients and WoE only" if model_name == "baseline"
+                           else "No refitting, calibration or encoding changes; saved training-fitted pipeline only"),
                "probability_definition": f"P(later size >= {config.LARGE_FIRE_THRESHOLD_HA} ha | a first-small fire observed in this cell-day, selected predictors); not a fire-occurrence probability",
                "missing_value_handling": "Incomplete predictor rows retain NaN probability; no imputation",
                "scored_cell_days": int(np.isfinite(values).sum()),
@@ -167,7 +216,7 @@ def predict_xgboost(input_path=None, model_path=None, output_dir=None):
     )
     dataset.time.attrs = {"standard_name": "time", "long_name": "Forecast calendar date"}
     output_dir.mkdir(parents=True, exist_ok=True)
-    path = output_dir / "xgboost_prediction.nc"
+    path = output_dir / f"{model_name}_prediction.nc"
     temporary = path.with_suffix(".partial.nc")
     try:
         dataset.to_netcdf(temporary, engine="netcdf4", encoding={
@@ -176,7 +225,7 @@ def predict_xgboost(input_path=None, model_path=None, output_dir=None):
     finally:
         dataset.close()
         temporary.unlink(missing_ok=True)
-    plot_path = plot_daily_probabilities(path, output_dir / "xgboost_prediction.png")
+    plot_path = plot_daily_probabilities(path, output_dir / f"{model_name}_prediction.png", model_name)
     LOGGER.info("Saved %s: %s scored and %s missing cell-days", path,
                 int(np.isfinite(values).sum()), int(np.isnan(values).sum()))
     return path, plot_path

@@ -34,10 +34,17 @@ def main(argv=None):
     prediction.add_argument("--input", type=Path, default=config.CIFFC_INPUT_DATA_DIR / config.CLEAN_MERGED_FILENAME,
                             help="Existing selected CIFFC input schema")
     prediction.add_argument("--output-dir", type=Path, default=config.PREDICTION_DATA_DIR)
-    predict = commands.add_parser("predict", help="Score future CIFFC inputs with the frozen XGBoost pipeline")
+    predict = commands.add_parser("predict", help="Score future CIFFC inputs with frozen models")
+    predict.add_argument("--model", choices=("all", "baseline", "randomforest", "xgboost"),
+                         help="Default: highest validation recall in the CIFFC flagging report; all exports every model")
     predict.add_argument("--input", type=Path, default=config.PREDICTION_DATA_DIR / "ciffc.nc")
-    predict.add_argument("--model-path", type=Path, default=config.CIFFC_XGBOOST_OUTPUTS_DIR / "xgboost_model.joblib")
+    predict.add_argument("--model-path", type=Path,
+                         help="Override one model artifact: fitted tree pipeline or baseline coefficients CSV")
     predict.add_argument("--output-dir", type=Path, default=config.PREDICTION_OUTPUTS_DIR)
+    flagging = commands.add_parser("flagging", help="Compare CIFFC models under the daily quota and select by validation recall")
+    flagging.add_argument("--input", type=Path, default=config.CIFFC_INPUT_DATA_DIR / config.CLEAN_MERGED_FILENAME)
+    flagging.add_argument("--probability-dir", type=Path, default=config.CIFFC_OUTPUTS_DIR)
+    flagging.add_argument("--output-dir", type=Path, default=config.CIFFC_OUTPUTS_DIR)
     train = commands.add_parser("train", help="Fit the baseline and tree challengers on selected inputs")
     train.add_argument("--model", choices=("all", "baseline", "challengers", "randomforest", "xgboost"), default="all",
                        help="Default 'all': baseline, Random Forest, XGBoost; 'challengers': both ensembles")
@@ -65,13 +72,25 @@ def main(argv=None):
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     logger = logging.getLogger(__name__)
-    if args.command == "predict":
-        from src.model_prediction import predict_xgboost
+    if args.command == "flagging":
+        from src.flagging import evaluate_ciffc
         try:
-            predict_xgboost(args.input, args.model_path, args.output_dir)
+            evaluate_ciffc(args.input, args.probability_dir, args.output_dir / config.CIFFC_FLAGGING_PERFORMANCE_PATH.name)
         except (FileNotFoundError, ValueError, OSError) as error:
-            logger.error("Frozen XGBoost prediction failed: %s", error)
+            logger.error("CIFFC flagging evaluation failed: %s", error)
             return 1
+        return 0
+    if args.command == "predict":
+        from src.model_prediction import MODEL_LABELS, predict_model
+        if args.model == "all" and args.model_path is not None:
+            parser.error("--model-path overrides one model; select a single --model")
+        names = tuple(MODEL_LABELS) if args.model == "all" else (args.model,)
+        for name in names:
+            try:
+                predict_model(args.input, args.model_path, args.output_dir, model_name=name)
+            except (FileNotFoundError, ValueError, OSError) as error:
+                logger.error("Frozen %s prediction failed: %s", MODEL_LABELS.get(name, "selected model"), error)
+                return 1
         return 0
     if args.command == "prediction":
         from src.data_prediction import build_ciffc
