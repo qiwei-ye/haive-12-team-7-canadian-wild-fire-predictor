@@ -31,7 +31,7 @@ dates still begin on 2020-09-01.
 | --- | --- |
 | `grid.nc` | Common `cell`, `lat`, and `lon` coordinates; 2,168 cells, no time dimension. |
 | `canada_cells.gpkg` | `cells` layer containing the Canadian portion of each retained grid cell, keyed by `cell`; EPSG:4326. |
-| [climate/](climate/README.md) | Daily historical ORRC predictors and forecast-only CanESM5/CanSIPSv3 predictors. |
+| [climate/](climate/README.md) | Daily historical ORRC predictors and future CanESM5 projections, including August 2026 lookback data. |
 | [fire/](fire/README.md) | CIFFC first-known/first-large observations; the legacy CWFIS artifact is retained for existing clean/model inputs. |
 | [static/](static/README.md) | Elevation, fuel type, and 2020 land-cover predictors stored once per cell. |
 

@@ -1,7 +1,6 @@
-"""Daily Canadian predictors from ORRC, CanESM5 and CanSIPSv3."""
+"""Daily Canadian historical ORRC predictors and future CanESM5 projections."""
 
 from contextlib import ExitStack
-from datetime import datetime
 import logging
 from pathlib import Path
 
@@ -10,7 +9,9 @@ import pandas as pd
 import xarray as xr
 
 from . import config
-from .preprocessing import mean_weights, normalize_longitudes, save_dataset, spatial_mean, spatial_sums
+from .preprocessing import (
+    mean_weights, normalize_longitudes, processing_time_window, save_dataset, spatial_mean, spatial_sums,
+)
 
 
 LOGGER = logging.getLogger(__name__)
@@ -27,7 +28,7 @@ def convert_units(array, variable):
     """Convert documented input units, rejecting unrecognised units."""
     units = str(array.attrs.get("units", "")).strip()
     attrs = dict(array.attrs)
-    if variable in ("tas", "tdps"):
+    if variable == "tas":
         if units == "K":
             array = array - config.KELVIN_TO_CELSIUS_OFFSET
         elif units not in ("degC", "degree_Celsius", "degrees_Celsius"):
@@ -40,7 +41,7 @@ def convert_units(array, variable):
         elif units != config.CLIMATE_UNITS[variable]:
             raise ValueError(f"Unsupported precipitation units: {units!r}")
         attrs["standard_name"] = "lwe_precipitation_rate"
-    elif variable in ("sfcWind", "uas", "vas") and units in ("m s-1", "m s**-1"):
+    elif variable == "sfcWind" and units in ("m s-1", "m s**-1"):
         pass
     elif units != config.CLIMATE_UNITS[variable]:
         raise ValueError(f"Unsupported {variable} units: {units!r}")
@@ -60,7 +61,7 @@ def daily_partitions(array, source):
     if array.indexes["time"].has_duplicates:
         raise ValueError(f"Duplicate observations in {source}; refusing to average duplicate records")
     for split in source_splits(source):
-        start, end = config.TIME_WINDOWS[split]
+        start, end = processing_time_window(source, split)
         selected = array.sel(time=slice(start, end))
         if selected.sizes["time"]:
             daily = selected.resample(time=config.TARGET_FREQUENCY).mean(keep_attrs=True)
@@ -158,7 +159,7 @@ def process_netcdf_source(source, grid, boundary, output_dir=None, splits=None):
     splits = source_splits(source) if splits is None else tuple(splits)
     if not splits or not set(splits).issubset(source_splits(source)):
         raise ValueError(f"Invalid {source} processing splits: {splits}")
-    windows = [config.TIME_WINDOWS[name] for name in splits]
+    windows = [processing_time_window(source, name) for name in splits]
     first, last = min(window[0] for window in windows), max(window[1] for window in windows)
     for variable in config.CLIMATE_VARIABLES:
         read_first, read_last = first, last
@@ -207,168 +208,14 @@ def process_netcdf_source(source, grid, boundary, output_dir=None, splits=None):
                 dataset.attrs["input_files"] = "; ".join(path.name for path in paths)
                 if source == "CanESM5":
                     dataset.attrs.update(model="CanESM5", ensemble_member="r1i1p1f1", scenario="ssp585")
+                    dataset.attrs.update(
+                        processing_start_date=config.FORECAST_PROCESSING_START_DATE,
+                        prediction_start_date=config.TIME_WINDOWS["forecasting"][0],
+                        prediction_end_date=config.TIME_WINDOWS["forecasting"][1],
+                        lookback_role="Dates before prediction_start_date support rolling predictors only",
+                    )
                 path = output_dir / "climate" / source / split / f"{variable}.nc"
                 outputs.append(save_dataset(dataset, path, grid, source, split))
-    return outputs
-
-
-def iter_grib_records(path):
-    """Stream GRIB messages without creating cfgrib indexes beside raw files."""
-    import eccodes as ec
-
-    with Path(path).open("rb") as stream:
-        while (message := ec.codes_grib_new_from_file(stream)) is not None:
-            try:
-                parameter = int(ec.codes_get(message, "paramId"))
-                if parameter not in config.CANSIPS_PARAMETERS:
-                    LOGGER.warning("Skipping undocumented GRIB parameter %s in %s", parameter, path)
-                    continue
-                values = ec.codes_get_values(message)
-                if ec.codes_get(message, "numberOfMissing"):
-                    values[values == ec.codes_get(message, "missingValue")] = np.nan
-                reference = datetime.strptime(
-                    f'{ec.codes_get(message, "dataDate"):08d}{ec.codes_get(message, "dataTime"):04d}',
-                    "%Y%m%d%H%M",
-                )
-                yield {
-                    "parameter": parameter,
-                    "reference": reference,
-                    "step": pd.to_timedelta(ec.codes_get(message, "endStep"), unit="h"),
-                    "model": int(ec.codes_get(message, "systemNumber")),
-                    "member": int(ec.codes_get(message, "perturbationNumber")),
-                    "units": ec.codes_get(message, "units"),
-                    "latitude": ec.codes_get_array(message, "latitudes"),
-                    "longitude": ec.codes_get_array(message, "longitudes"),
-                    "values": values,
-                }
-            finally:
-                ec.codes_release(message)
-
-
-def daily_cansips(records, grid, boundary):
-    """Process each model/initialisation/member separately, preserving uncertainty."""
-    # Entries are source samples, not statistical ensemble averages.
-    groups = {}
-    weights = None
-    coordinates = None
-    for record in records:
-        key = (record["model"], pd.Timestamp(record["reference"]), record["member"])
-        variable = config.CANSIPS_PARAMETERS[record["parameter"]]
-        group = groups.setdefault(key, {})
-        samples = group.setdefault(variable, {})
-        step = pd.Timedelta(record["step"])
-        if step in samples:
-            raise ValueError(f"Duplicate CanSIPS message for {key}, {variable}, {step}")
-        current = (np.asarray(record["latitude"]), normalize_longitudes(record["longitude"]))
-        if coordinates is None:
-            coordinates = current
-            weights = mean_weights(*current, grid, boundary)
-        elif not all(np.array_equal(old, new) for old, new in zip(coordinates, current)):
-            raise ValueError("CanSIPS messages use inconsistent spatial grids")
-        array = xr.DataArray(np.asarray(record["values"], dtype=np.float32), dims="point", attrs={"units": record["units"]})
-        # Keep precipitation on the native grid until after deaccumulation.
-        samples[step] = convert_units(array, variable).values
-
-    by_model = {}
-    offset = pd.tseries.frequencies.to_offset(config.TARGET_FREQUENCY)
-    period = pd.Timedelta(offset.nanos, unit="ns")
-    sample_interval = pd.Timedelta(hours=config.CANSIPS_SAMPLE_HOURS)
-    precipitation_interval = pd.Timedelta(hours=config.CANSIPS_PRECIPITATION_HOURS)
-    if period % sample_interval or period < precipitation_interval:
-        raise ValueError("Target frequency is incompatible with the documented CanSIPS sampling")
-    expected_samples = period // sample_interval
-    for (model, reference, member), variables in sorted(groups.items()):
-        fields = {}
-        # Wind speed must be derived at each subdaily instant before its daily mean.
-        if "uas" in variables and "vas" in variables:
-            variables["sfcWind"] = {
-                step: np.hypot(u, variables["vas"][step])
-                for step, u in variables["uas"].items() if step in variables["vas"]
-            }
-        for variable, samples in variables.items():
-            days = {}
-            previous_step = pd.Timedelta(0)
-            previous = None
-            for step, values in sorted(samples.items()):
-                if step <= pd.Timedelta(0):
-                    if variable == "pr":
-                        previous_step, previous = step, values
-                    continue
-                valid_time = reference + step
-                # A midnight endpoint belongs to the preceding (0,24h] forecast day.
-                day = (valid_time - pd.Timedelta(1, unit="ns")).floor(config.TARGET_FREQUENCY)
-                if variable == "pr":
-                    if step - previous_step == precipitation_interval:
-                        increment = values if previous is None else values - previous
-                        increment = np.where(increment >= 0, increment, np.nan)
-                    else:
-                        increment = np.full_like(values, np.nan)
-                    previous_step, previous = step, values
-                    start = valid_time - precipitation_interval
-                    if start < day or valid_time > day + period:
-                        raise ValueError("Precipitation accumulation does not fit the target time bin")
-                    result = spatial_mean(increment, weights)
-                else:
-                    result = spatial_mean(values, weights)
-                days.setdefault(day, []).append(result)
-            if not days:
-                continue
-            times = sorted(days)
-            daily = []
-            required = period // precipitation_interval if variable == "pr" else expected_samples
-            for day in times:
-                samples_for_day = np.stack(days[day])
-                # An incomplete day stays missing, including per-cell missing samples.
-                complete = np.isfinite(samples_for_day).sum(axis=0) == required
-                total = np.nansum(samples_for_day, axis=0)
-                value = total if variable == "pr" else total / required
-                daily.append(np.where(complete, value, np.nan))
-            field = xr.DataArray(np.asarray(daily, dtype=np.float32), dims=("time", "cell"),
-                                 coords={"time": times, **grid.coords}, name=variable)
-            field.attrs = {"units": config.CLIMATE_UNITS[variable], "cell_methods": "time: sum" if variable == "pr" else "time: mean"}
-            for split, selected in daily_partitions(field, "CanSIPSv3"):
-                fields[variable] = selected
-        if not fields:
-            continue
-        dataset = xr.Dataset(fields).expand_dims(member=[member])
-        dataset = dataset.assign_coords(forecast_reference_time=reference)
-        by_model.setdefault((model, reference), []).append(dataset)
-    for (model, reference), members in sorted(by_model.items()):
-        name = config.CANSIPS_MODELS.get(model, f"system{model}")
-        dataset = xr.concat(members, dim="member", join="outer").expand_dims(model=[name])
-        # Different fields/members may have different coverage. Gaps remain NaN.
-        dataset = dataset.reindex(time=pd.date_range(dataset.time.values.min(), dataset.time.values.max(), freq=config.TARGET_FREQUENCY))
-        dataset = dataset.assign_coords(lead_time=dataset.time - reference.to_datetime64())
-        dataset.attrs.update(system_number=model, precipitation="difference of consecutive 24-hour cumulative totals; labelled by interval start",
-                             subdaily_aggregation="complete right-closed daily intervals; no ensemble averaging")
-        yield model, reference, dataset
-
-
-def process_cansips(grid, boundary, output_dir=None):
-    output_dir = Path(output_dir) if output_dir is not None else config.PROCESSED_DATA_DIR
-    paths = sorted((config.CLIMATE_DATA_DIR / "CanSIPSv3").glob("*.grib"))
-    if not paths:
-        LOGGER.warning("CanSIPSv3 GRIB inputs missing: %s", config.CLIMATE_DATA_DIR / "CanSIPSv3")
-        return []
-    outputs = []
-    # Process one documented system at a time to bound GRIB message memory.
-    for system in config.CANSIPS_MODELS:
-        model_paths = [path for path in paths if f"_system{system}_" in path.name]
-        if not model_paths:
-            LOGGER.warning("Missing CanSIPSv3 inputs for system %s", system)
-            continue
-        for kind in config.CANSIPS_FILE_KINDS:
-            if not any(path.name.endswith(f"_{kind}.grib") for path in model_paths):
-                LOGGER.warning("Missing CanSIPSv3 %s input for system %s", kind, system)
-        def records():
-            for path in model_paths:
-                LOGGER.info("Reading %s", path.name)
-                yield from iter_grib_records(path)
-        for model, reference, dataset in daily_cansips(records(), grid, boundary):
-            dataset.attrs["input_files"] = "; ".join(path.name for path in model_paths)
-            name = config.CANSIPS_MODELS.get(model, f"system{model}")
-            path = output_dir / "climate" / "CanSIPSv3" / "forecasting" / f"{name}_{reference:%Y%m%d}.nc"
-            outputs.append(save_dataset(dataset, path, grid, "CanSIPSv3", "forecasting"))
     return outputs
 
 
@@ -376,5 +223,4 @@ def preprocess(grid, boundary, output_dir=None):
     outputs = []
     for source in config.NETCDF_SOURCE_PATTERNS:
         outputs.extend(process_netcdf_source(source, grid, boundary, output_dir))
-    outputs.extend(process_cansips(grid, boundary, output_dir))
     return outputs

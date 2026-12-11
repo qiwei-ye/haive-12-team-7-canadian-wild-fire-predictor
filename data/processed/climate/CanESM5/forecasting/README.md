@@ -2,9 +2,11 @@
 
 **Processing:** [CanESM5 preprocessing](../README.md) combines annual inputs,
 applies Canadian source-centre means and unit conversions, and selects only
-2026-09-01 to 2027-08-31, inclusive. No historical split is produced.
+2026-08-01 to 2027-08-31, inclusive. August 2026 is lookback data for rolling
+predictors; actual predictions cover 2026-09-01 to 2027-08-31. Both windows are
+documented in file attributes. No historical split is produced.
 
-**Data:** Four NetCDF files, each with dimensions `(time: 365, cell: 2168)`, daily
+**Data:** Four NetCDF files, each with dimensions `(time: 396, cell: 2168)`, daily
 dates, and common EPSG:4326 1° latitude x 1° longitude centre coordinates.
 
 | File | Variable | Definition | Unit |

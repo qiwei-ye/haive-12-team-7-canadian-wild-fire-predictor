@@ -5,6 +5,8 @@ Usage: .venv/Scripts/python.exe run_pipeline.py preprocess [--only climate|geolo
        .venv/Scripts/python.exe run_pipeline.py merge
        .venv/Scripts/python.exe run_pipeline.py merge --netcdf-only
        .venv/Scripts/python.exe run_pipeline.py merge --source ciffc
+       .venv/Scripts/python.exe run_pipeline.py prediction
+       .venv/Scripts/python.exe run_pipeline.py predict
        .venv/Scripts/python.exe run_pipeline.py train
        .venv/Scripts/python.exe run_pipeline.py train --model challengers
        .venv/Scripts/python.exe run_pipeline.py train --model baseline
@@ -24,9 +26,10 @@ select another local Canadian polygon file. No inputs are downloaded.
 Only cell centres inside Canada are retained. Climate means use valid Canadian
 source centres; categorical rasters use mode. Historical tas gaps use original
 same-cell observations over [t-3, t+3]; other unavailable values remain NaN.
-CanSIPS daily intervals include the midnight endpoint and retain every model and
-member; unavailable humidity is not inferred from dewpoint. Forecast coverage is
-limited to the supplied files. Static elevation remains district-level information.
+CanESM5 is the only future climate source. Its processed files begin on 2026-08-01
+to support rolling features; the prediction window remains 2026-09-01 to
+2027-08-31. Forecast coverage is limited to the supplied files. Static elevation
+remains district-level information.
 
 Fire preprocessing reduces CIFFC report versions into data/processed/fire/ciffc.csv.
 Reviewed source-version rules resolve aliases and exclude invalid versions and
@@ -58,6 +61,12 @@ and writes outputs/ciffc/<model>. Full-grid scores remain conditional on a
 hypothetical first-small observation. CIFFC rankings show only small-to-large
 incidents, scored on status_date of their first-known-small source version.
 All ranking plots include solid daily maxima and dashed daily medians and 75th percentiles over cells.
+
+Prediction prepares future selected CIFFC inputs in data/prediction/ciffc.nc.
+Predict applies the saved CIFFC XGBoost pipeline without fitting and writes
+outputs/prediction/xgboost_prediction.nc and .png. Incomplete rows retain missing
+probabilities. The graph shows daily cell minima, 25th percentiles, medians,
+75th percentiles, 90th percentiles and maxima on a log probability axis.
 
 The default merge writes CSVs under data/clean/cwfis/{training,validation,test}.
 It also combines those CSVs in data/clean/cwfis/merged.nc, with partition(time).
@@ -115,6 +124,15 @@ def main(argv=None):
                        help="Existing CWFIS clean predictor directory used by the CIFFC merge")
     merge.add_argument("--boundary", type=Path, default=config.ECODISTRICTS_PATH)
     merge.add_argument("--netcdf-only", action="store_true", help="Combine existing CWFIS daily CSVs into merged.nc only")
+    prediction = commands.add_parser("prediction", help="Create future CIFFC selected inputs without targets")
+    prediction.add_argument("--processed-dir", type=Path, default=config.PROCESSED_DATA_DIR)
+    prediction.add_argument("--input", type=Path, default=config.CIFFC_INPUT_DATA_DIR / config.CLEAN_MERGED_FILENAME,
+                            help="Existing selected CIFFC input schema")
+    prediction.add_argument("--output-dir", type=Path, default=config.PREDICTION_DATA_DIR)
+    predict = commands.add_parser("predict", help="Score future CIFFC inputs with the frozen XGBoost pipeline")
+    predict.add_argument("--input", type=Path, default=config.PREDICTION_DATA_DIR / "ciffc.nc")
+    predict.add_argument("--model-path", type=Path, default=config.CIFFC_XGBOOST_OUTPUTS_DIR / "xgboost_model.joblib")
+    predict.add_argument("--output-dir", type=Path, default=config.PREDICTION_OUTPUTS_DIR)
     train = commands.add_parser("train", help="Fit the baseline and tree challengers on selected inputs")
     train.add_argument("--model", choices=("all", "baseline", "challengers", "randomforest", "xgboost"), default="all",
                        help="Default 'all': baseline, Random Forest, XGBoost; 'challengers': both ensembles")
@@ -142,6 +160,22 @@ def main(argv=None):
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     logger = logging.getLogger(__name__)
+    if args.command == "predict":
+        from src.model_prediction import predict_xgboost
+        try:
+            predict_xgboost(args.input, args.model_path, args.output_dir)
+        except (FileNotFoundError, ValueError, OSError) as error:
+            logger.error("Frozen XGBoost prediction failed: %s", error)
+            return 1
+        return 0
+    if args.command == "prediction":
+        from src.data_prediction import build_ciffc
+        try:
+            build_ciffc(args.processed_dir, args.input, args.output_dir / "ciffc.nc")
+        except (FileNotFoundError, ValueError, OSError) as error:
+            logger.error("Prediction input preparation failed: %s", error)
+            return 1
+        return 0
     if args.command == "evaluate":
         from src.baseline import refresh_evaluation
         names = ("baseline", "randomforest", "xgboost") if args.model == "all" else (args.model,)

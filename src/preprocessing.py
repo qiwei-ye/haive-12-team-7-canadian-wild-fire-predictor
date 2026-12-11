@@ -149,6 +149,16 @@ def spatial_mean(values, weights):
     return result
 
 
+def processing_time_window(source, split):
+    """Allow forecast lookback data without changing the model prediction window."""
+    start, end = config.TIME_WINDOWS[split]
+    if source in config.FORECAST_ONLY_SOURCES and split == "forecasting":
+        start = config.FORECAST_PROCESSING_START_DATE
+        if start > config.TIME_WINDOWS[split][0]:
+            raise ValueError("Forecast processing must begin on or before the prediction window")
+    return start, end
+
+
 def validate_output(dataset, grid, source=None, split=None, static=False):
     for name in ("cell", "lat", "lon"):
         if name not in dataset.coords or not np.array_equal(dataset[name].values, grid[name].values):
@@ -164,7 +174,7 @@ def validate_output(dataset, grid, source=None, split=None, static=False):
     times = pd.DatetimeIndex(dataset.time.values)
     if times.empty or times.has_duplicates or not times.is_monotonic_increasing:
         raise ValueError("Output dates must be nonempty, unique, and increasing")
-    start, end = config.TIME_WINDOWS[split]
+    start, end = processing_time_window(source, split)
     if times.min() < pd.Timestamp(start) or times.max() >= pd.Timestamp(end) + pd.Timedelta(days=1):
         raise ValueError(f"Dates fall outside the {split} window")
     expected = pd.date_range(times.min(), times.max(), freq=config.TARGET_FREQUENCY)
@@ -182,7 +192,7 @@ def save_dataset(dataset, path, grid, source=None, split=None, static=False, enc
         dataset.attrs["source"] = source
     if split:
         dataset.attrs["temporal_split"] = split
-        start, end = config.TIME_WINDOWS[split]
+        start, end = processing_time_window(source, split)
         available_start = pd.Timestamp(dataset.time.values[0]).date().isoformat()
         available_end = pd.Timestamp(dataset.time.values[-1]).date().isoformat()
         if available_start != start or available_end != end:

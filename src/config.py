@@ -21,9 +21,11 @@ CLEAN_DATA_DIR = DATA_DIR / "clean" / "cwfis"
 CIFFC_CLEAN_DATA_DIR = DATA_DIR / "clean" / "ciffc"
 INPUT_DATA_DIR = DATA_DIR / "inputs" / "cwfis"
 CIFFC_INPUT_DATA_DIR = DATA_DIR / "inputs" / "ciffc"
+PREDICTION_DATA_DIR = DATA_DIR / "prediction"
 CLEAN_MERGED_FILENAME = "merged.nc"
 OUTPUTS_DIR = PROJECT_ROOT / "outputs" / "cwfis"
 CIFFC_OUTPUTS_DIR = PROJECT_ROOT / "outputs" / "ciffc"
+PREDICTION_OUTPUTS_DIR = PROJECT_ROOT / "outputs" / "prediction"
 BASELINE_OUTPUTS_DIR = OUTPUTS_DIR / "baseline"
 CIFFC_BASELINE_OUTPUTS_DIR = CIFFC_OUTPUTS_DIR / "baseline"
 RANDOM_FOREST_OUTPUTS_DIR = OUTPUTS_DIR / "randomforest"
@@ -64,6 +66,8 @@ TEST_START_DATE = "2025-09-01"
 TEST_END_DATE = "2026-08-31"
 FORECAST_START_DATE = "2026-09-01"
 FORECAST_END_DATE = "2027-08-31"
+# Process forecast predictors earlier to support rolling features on the first prediction day.
+FORECAST_PROCESSING_START_DATE = "2026-08-01"
 FIRE_START_DATE = "2017-09-01"
 PREDICTOR_HISTORY_START_DATE = "2020-08-01"
 
@@ -94,16 +98,10 @@ NETCDF_SOURCE_PATTERNS = {
     "ORRC": "ORRC v1.0_{variable}/{variable}_day_NAM_Ouranos_ORRC_v10_*.nc",
     "CanESM5": "CanESM5_{variable}/{variable}_day_CanESM5_ssp585_r1i1p1f1_gn_*_v2.0.nc",
 }
-FORECAST_ONLY_SOURCES = ("CanESM5", "CanSIPSv3")
+FORECAST_ONLY_SOURCES = ("CanESM5",)
 CLIMATE_UNITS = {
     "hurs": "%", "pr": "mm day-1", "sfcWind": "m s-1", "tas": "degC",
-    "tdps": "degC", "uas": "m s-1", "vas": "m s-1",
 }
-CANSIPS_PARAMETERS = {167: "tas", 168: "tdps", 165: "uas", 166: "vas", 228: "pr"}
-CANSIPS_MODELS = {4: "CanESM5.1p1bc", 5: "GEM5.2-NEMO"}
-CANSIPS_FILE_KINDS = ("6hourly", "total_precipitation")
-CANSIPS_SAMPLE_HOURS = 6
-CANSIPS_PRECIPITATION_HOURS = 24
 
 # Bound memory use without changing the source or target data resolutions.
 PROCESSING_TIME_CHUNK = 32

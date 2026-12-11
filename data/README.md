@@ -140,9 +140,17 @@ rerunning preprocessing or regenerating daily predictors, use:
 This command also replaces any missing target indicators in existing CSVs with
 `0` so the CSVs and NetCDF remain consistent; other CSV fields are preserved.
 
-The large CanSIPS forecast files and consolidated `merged.nc` use Git LFS. Install Git LFS before
+The consolidated `merged.nc` files use Git LFS. Install Git LFS before
 cloning; if these files contain pointers instead of NetCDF data, run
 `git lfs install --local` followed by `git lfs pull` in the repository.
+
+Future climate predictors use only CanESM5 (`hurs`, `pr`, `sfcWind`, and `tas`).
+Their processed files cover 2026-08-01 to 2027-08-31, including August lookback
+data for rolling features. The prediction window remains 2026-09-01 to 2027-08-31.
+Create [prediction/ciffc.nc](prediction/README.md) with
+`.venv/Scripts/python.exe -B run_pipeline.py prediction`. It contains every retained
+cell-day and the selected CIFFC predictors, with the same observation-based layout
+as `inputs/ciffc/merged.nc`, `partition="forecasting"`, and no target.
 
 | Columns | Meaning |
 | --- | --- |

@@ -17,7 +17,7 @@ import xarray as xr
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src import config, data_climate, data_geological
+from src import config, data_climate, data_geological, data_merge
 from src.preprocessing import (
     create_grid, grid_cells, load_boundary, mean_weights, normalize_longitudes,
     save_dataset, spatial_mean, validate_grid, validate_output,
@@ -79,6 +79,45 @@ class SpatialTests(GridFixture):
 
 
 class ClimateTests(GridFixture):
+    def test_forecast_lookback_supplies_rolling_features_without_changing_prediction_dates(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            dates = pd.date_range("2026-07-31", "2026-09-01")
+            originals = {}
+            for variable, value, units in (("pr", 1 / config.SECONDS_PER_DAY, "kg m-2 s-1"),
+                                           ("tas", 283.15, "K")):
+                path = (root / "raw" / f"CanESM5_{variable}" /
+                        f"{variable}_day_CanESM5_ssp585_r1i1p1f1_gn_2026_v2.0.nc")
+                path.parent.mkdir(parents=True)
+                dataset = xr.Dataset(
+                    {variable: (("time", "lat", "lon"), np.full((len(dates), 2, 2), value), {"units": units})},
+                    coords={"time": dates + pd.Timedelta(hours=12), "lat": [50.5, 51.5], "lon": [260.5, 261.5]},
+                )
+                dataset.to_netcdf(path)
+                originals[path] = path.read_bytes()
+            with patch.object(config, "CLIMATE_DATA_DIR", root / "raw"), \
+                    patch.object(config, "CLIMATE_VARIABLES", ("pr", "tas")):
+                outputs = data_climate.process_netcdf_source("CanESM5", self.grid, self.boundary, root / "processed")
+            self.assertEqual(len(outputs), 2)
+            self.assertEqual(config.TIME_WINDOWS["forecasting"], ("2026-09-01", "2027-08-31"))
+            self.assertEqual(config.FORECAST_ONLY_SOURCES, ("CanESM5",))
+            processed = []
+            for path in outputs:
+                self.assertEqual(path.parent.name, "forecasting")
+                with xr.open_dataset(path) as result:
+                    np.testing.assert_array_equal(result.time, pd.date_range("2026-08-01", "2026-09-01"))
+                    self.assertEqual(result.attrs["prediction_start_date"], "2026-09-01")
+                    validate_output(result, self.grid, "CanESM5", "forecasting")
+                    processed.append(result.load())
+                    outside = result.isel(time=[0]).assign_coords(time=pd.to_datetime(["2026-07-31"]))
+                    with self.assertRaisesRegex(ValueError, "outside"):
+                        validate_output(outside, self.grid, "CanESM5", "forecasting")
+            features = data_merge.rolling_weather_features(xr.merge(processed, compat="no_conflicts", join="exact"))
+            np.testing.assert_allclose(features["30_day_pr"].sel(time="2026-09-01"), 30, atol=1e-4)
+            np.testing.assert_allclose(features["7_day_min_avg_tas"].sel(time="2026-09-01"), 10, atol=1e-4)
+            self.assertEqual({path: path.read_bytes() for path in originals}, originals)
+            self.assertFalse(list((root / "processed").rglob("*.partial.*")))
+
     def test_historical_and_forecast_partitioning_and_gaps(self):
         dates = ["2020-08-31", "2020-09-01", "2025-08-31", "2025-09-01", "2026-08-31", "2026-09-01", "2027-08-31", "2027-09-01"]
         array = xr.DataArray(np.arange(len(dates), dtype=float), dims="time", coords={"time": pd.to_datetime(dates) + pd.Timedelta(hours=12)})
@@ -96,7 +135,7 @@ class ClimateTests(GridFixture):
                 dataset = daily.expand_dims(cell=self.grid.cell).to_dataset(name="tas").assign_coords(self.grid.coords)
                 validate_output(dataset, self.grid, source=source, split=split)
         with self.assertRaisesRegex(ValueError, "forecast-only"):
-            validate_output(self.grid, self.grid, source="CanSIPSv3", split="testing")
+            validate_output(self.grid, self.grid, source="CanESM5", split="testing")
 
     def test_noleap_calendar_keeps_dates_without_inventing_leap_day(self):
         times = xr.date_range("2024-02-28", periods=2, calendar="noleap", use_cftime=True)
@@ -120,7 +159,7 @@ class ClimateTests(GridFixture):
     def test_unit_conversions_preserve_missing_values_and_reject_unknown_units(self):
         for variable, units, value, expected in (
             ("tas", "K", 283.15, 10), ("pr", "kg m-2 s-1", 1 / config.SECONDS_PER_DAY, 1),
-            ("pr", "m", 0.001, 1), ("uas", "m s**-1", 3, 3),
+            ("pr", "m", 0.001, 1), ("sfcWind", "m s**-1", 3, 3),
         ):
             with self.subTest(variable=variable, units=units):
                 actual = data_climate.convert_units(xr.DataArray([value, np.nan], attrs={"units": units}), variable)
@@ -223,58 +262,6 @@ class ClimateTests(GridFixture):
                 xr.testing.assert_equal(complete, selected)
             self.assertEqual(source.read_bytes(), original)
 
-    def record(self, parameter, step, value, member=0, model=4, reference=None):
-        return {"parameter": parameter, "step": pd.Timedelta(hours=step), "values": np.full(4, value),
-                "member": member, "model": model, "reference": pd.Timestamp(reference or config.FORECAST_START_DATE),
-                "units": "m" if parameter == 228 else ("m s**-1" if parameter in (165, 166) else "K"),
-                "latitude": self.grid.lat.values, "longitude": self.grid.lon.values}
-
-    def test_cansips_leads_precipitation_models_members_and_wind(self):
-        records = []
-        for model in (4, 5):
-            for member in (0, 1):
-                for step in (6, 12, 18, 24, 30, 36, 42, 48):
-                    records.extend([self.record(167, step, 283.15 + member, member, model),
-                                    self.record(165, step, 3 if step % 12 else -3, member, model),
-                                    self.record(166, step, 4, member, model)])
-                records.extend([self.record(228, 24, 0.001, member, model), self.record(228, 48, 0.003, member, model)])
-        outputs = list(data_climate.daily_cansips(iter(records), self.grid, self.boundary))
-        self.assertEqual([model for model, _, _ in outputs], [4, 5])
-        for model, reference, actual in outputs:
-            self.assertEqual(actual.model.item(), config.CANSIPS_MODELS[model])
-            np.testing.assert_array_equal(actual.member, [0, 1])
-            np.testing.assert_allclose(actual.pr.isel(time=0), 1)
-            np.testing.assert_allclose(actual.pr.isel(time=1), 2)
-            np.testing.assert_allclose(actual.sfcWind, 5)
-            np.testing.assert_allclose(actual.uas, 0)
-            self.assertEqual(str(actual.time.values[0])[:10], config.FORECAST_START_DATE)
-            self.assertEqual(actual.lead_time.values[0], np.timedelta64(0, "ns"))
-            self.assertNotIn("hurs", actual)
-            validate_output(actual, self.grid, "CanSIPSv3", "forecasting")
-
-    def test_cansips_incomplete_days_missing_accumulations_and_resets(self):
-        records = [self.record(167, step, 280) for step in (6, 12, 18)]
-        records.extend([self.record(228, 48, 0.005), self.record(228, 72, np.nan),
-                        self.record(228, 96, 0.010), self.record(228, 120, 0.009)])
-        actual = list(data_climate.daily_cansips(records, self.grid, self.boundary))[0][2]
-        self.assertTrue(np.isnan(actual.tas).all())
-        self.assertTrue(np.isnan(actual.pr).all())
-
-    def test_missing_cansips_precipitation_is_reported_without_fabricating_it(self):
-        with TemporaryDirectory() as directory:
-            root = Path(directory)
-            folder = root / "CanSIPSv3"
-            folder.mkdir()
-            (folder / "ECCC_system4_fixture_6hourly.grib").touch()
-            records = [self.record(167, step, 280) for step in (6, 12, 18, 24)]
-            with patch.object(config, "CLIMATE_DATA_DIR", root), patch.object(data_climate, "iter_grib_records", return_value=iter(records)):
-                with self.assertLogs(level="WARNING") as logs:
-                    outputs = data_climate.process_cansips(self.grid, self.boundary, root / "processed")
-            self.assertEqual(len(outputs), 1)
-            self.assertIn("Missing CanSIPSv3 total_precipitation input", " ".join(logs.output))
-            with xr.open_dataset(outputs[0]) as actual:
-                self.assertIn("tas", actual)
-                self.assertNotIn("pr", actual)
 
 
 class GeologicalTests(GridFixture):
