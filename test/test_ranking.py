@@ -40,6 +40,10 @@ class RankingPlotTests(unittest.TestCase):
             captures[Path(filename).name] = {
                 "dates": pd.DatetimeIndex(axis.lines[0].get_xdata()),
                 "maxima": np.array(axis.lines[0].get_ydata()),
+                "medians": np.array(axis.lines[1].get_ydata()),
+                "median_style": axis.lines[1].get_linestyle(),
+                "percentiles_75": np.array(axis.lines[2].get_ydata()),
+                "percentile_75_style": axis.lines[2].get_linestyle(),
                 "events": np.array(axis.collections[0].get_offsets()),
                 "limits": axis.get_xlim(),
                 "style": axis.lines[0].get_linestyle(),
@@ -65,6 +69,12 @@ class RankingPlotTests(unittest.TestCase):
             self.assertEqual(len(middle["dates"]), 365)
             np.testing.assert_allclose(middle["maxima"][[0, 2, -1]], [.9, .4, .2])
             self.assertTrue(np.isnan(middle["maxima"][1]))
+            np.testing.assert_allclose(middle["medians"][[0, 2, -1]], [.55, .35, .15])
+            self.assertTrue(np.isnan(middle["medians"][1]))
+            self.assertEqual(middle["median_style"], '--')
+            np.testing.assert_allclose(middle['percentiles_75'][[0, 2, -1]], [.725, .375, .175])
+            self.assertTrue(np.isnan(middle['percentiles_75'][1]))
+            self.assertEqual(middle['percentile_75_style'], '--')
             np.testing.assert_allclose(middle["events"][:, 0], mdates.date2num(pd.to_datetime(["2020-09-01", "2020-09-03"])))
             np.testing.assert_allclose(middle["events"][:, 1], [.2, .3])
             np.testing.assert_allclose(middle["limits"], mdates.date2num(pd.to_datetime(["2020-09-01", "2021-08-31"])))

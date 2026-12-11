@@ -1,0 +1,4926 @@
+{
+  "target": "became_large",
+  "columns": [
+    "date",
+    "cell",
+    "lat",
+    "lon",
+    "MIN_ELEV",
+    "MAX_ELEV",
+    "landcover",
+    "hurs",
+    "pr",
+    "sfcWind",
+    "tas",
+    "30_day_pr",
+    "became_large"
+  ],
+  "units": {
+    "lat": "degrees_north",
+    "lon": "degrees_east",
+    "became_large": "1",
+    "MIN_ELEV": "m",
+    "MAX_ELEV": "m",
+    "landcover": "1",
+    "hurs": "%",
+    "pr": "mm day-1",
+    "sfcWind": "m s-1",
+    "tas": "degC",
+    "30_day_pr": "mm"
+  },
+  "definitions": {
+    "tas": "Missing historical daily tas uses the same-cell mean of originally available observations in [t-3, t+3] calendar days; observed values are unchanged; no iterative filling; windows without observations remain missing. The centered window uses future days and can cross temporal partition boundaries.",
+    "30_day_pr": "sum of pr over 30 consecutive calendar days ending on and including the row date; missing if any required observation is unavailable",
+    "became_large": "1 if any fire first observed small in this cell on this date is later recorded at >= 1000 ha in the available archive; otherwise 0. Uses the processed retrospective outcome; zero does not verify absence of future growth."
+  },
+  "source_files": {
+    "fire_events": "data/processed/fire/ciffc.csv",
+    "predictors": "data/clean/cwfis/merged.nc"
+  },
+  "fire_sources": [
+    "CIFFC"
+  ],
+  "climate_source": "ORRC",
+  "split_method": "Existing chronological whole-date partitions; no additional split",
+  "retained_grid_cells": 2168,
+  "observed_cells": 1027,
+  "spatial_resolution_degrees": [
+    1.0,
+    1.0
+  ],
+  "crs": "EPSG:4326",
+  "frequency": "D",
+  "excluded_cell_ids": [
+    50159,
+    52653,
+    52654,
+    52655,
+    52656,
+    52657,
+    52658,
+    53011,
+    53012,
+    53013,
+    53014,
+    53015,
+    53016,
+    53017,
+    53018,
+    53368,
+    53369,
+    53370,
+    53371,
+    53372,
+    53373,
+    53374,
+    53375,
+    53376,
+    53377,
+    53726,
+    53727,
+    53728,
+    53729,
+    53730,
+    53731,
+    53732,
+    53733,
+    53734,
+    53735,
+    53736,
+    53737,
+    53752,
+    54087,
+    54088,
+    54089,
+    54090,
+    54091,
+    54092,
+    54093,
+    54094,
+    54095,
+    54096,
+    54097,
+    54098,
+    54113,
+    54448,
+    54449,
+    54450,
+    54451,
+    54452,
+    54453,
+    54454,
+    54455,
+    54456,
+    54457,
+    54458,
+    54471,
+    54472,
+    54810,
+    54811,
+    54812,
+    54813,
+    54814,
+    55185,
+    55540,
+    55898,
+    55899,
+    55900,
+    56259,
+    56260,
+    56261,
+    56262,
+    56263,
+    56264,
+    56620,
+    57653,
+    57656,
+    57658,
+    57659,
+    57660,
+    57661,
+    57681,
+    58013,
+    58036,
+    58037,
+    58048,
+    58396,
+    58747,
+    58750,
+    58756,
+    59103,
+    59117,
+    59118,
+    59454,
+    59455,
+    59456,
+    59828,
+    60191,
+    60192,
+    60193,
+    60551,
+    60552,
+    60553
+  ],
+  "excluded_historical_dates": [
+    "2025-05-26",
+    "2026-03-17",
+    "2026-04-13",
+    "2026-04-14"
+  ],
+  "input_small_fire_records": 37164,
+  "retained_small_fire_records": 36645,
+  "excluded_fire_records": [
+    {
+      "fire_id": "2020_BC_2020-N61684",
+      "latitude": 48.911,
+      "longitude": -118.652,
+      "date": "2020-09-10",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "outside_canadian_boundary"
+    },
+    {
+      "fire_id": "2020_NB_54683",
+      "latitude": 45.418,
+      "longitude": -67.411,
+      "date": "2020-09-16",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2020_NB_54682",
+      "latitude": 45.257,
+      "longitude": -67.263,
+      "date": "2020-09-22",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2020_NB_54723",
+      "latitude": 45.618,
+      "longitude": -67.213,
+      "date": "2020-09-22",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2020_NB_54823",
+      "latitude": 45.794,
+      "longitude": -67.624,
+      "date": "2020-09-22",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2020_NB_54962",
+      "latitude": 45.3,
+      "longitude": -67.325,
+      "date": "2020-09-22",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2020_QC_678",
+      "latitude": 45.335,
+      "longitude": -70.846,
+      "date": "2020-09-22",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2020_QC_679",
+      "latitude": 45.333,
+      "longitude": -70.855,
+      "date": "2020-09-22",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2020_NB_54802",
+      "latitude": 47.501,
+      "longitude": -64.929,
+      "date": "2020-10-19",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2020_NB_54822",
+      "latitude": 45.855,
+      "longitude": -67.656,
+      "date": "2020-10-19",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2020_NB_55023",
+      "latitude": 45.894,
+      "longitude": -67.783,
+      "date": "2020-10-19",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "outside_canadian_boundary"
+    },
+    {
+      "fire_id": "2020_NB_55102",
+      "latitude": 47.497,
+      "longitude": -64.962,
+      "date": "2020-10-19",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2020_NB_55162",
+      "latitude": 47.561,
+      "longitude": -64.964,
+      "date": "2020-10-19",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2020_NB_55262",
+      "latitude": 45.92,
+      "longitude": -67.404,
+      "date": "2020-10-19",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2020_NB_55283",
+      "latitude": 47.533,
+      "longitude": -64.992,
+      "date": "2020-10-19",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2020_NS_04-017-2020",
+      "latitude": 39.391,
+      "longitude": -65.712,
+      "date": "2020-10-19",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "outside_canadian_boundary"
+    },
+    {
+      "fire_id": "2020_NS_04-018-2020",
+      "latitude": 43.764,
+      "longitude": -68.879,
+      "date": "2020-10-19",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "outside_canadian_boundary"
+    },
+    {
+      "fire_id": "2020_QC_692",
+      "latitude": 45.388,
+      "longitude": -70.835,
+      "date": "2020-10-19",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2020_QC_694",
+      "latitude": 45.803,
+      "longitude": -70.891,
+      "date": "2020-10-19",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2020_QC_695",
+      "latitude": 45.637,
+      "longitude": -70.898,
+      "date": "2020-10-19",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NS_04-001-2021",
+      "latitude": 43.777,
+      "longitude": -66.04,
+      "date": "2021-03-24",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NS_04-002-2021",
+      "latitude": 43.866,
+      "longitude": -60.06,
+      "date": "2021-03-24",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_ON_FOR_FIRE_002",
+      "latitude": 48.695,
+      "longitude": -93.259,
+      "date": "2021-03-31",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NS_04-004-2021",
+      "latitude": 43.777,
+      "longitude": -60.111,
+      "date": "2021-04-14",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "outside_canadian_boundary"
+    },
+    {
+      "fire_id": "2021_NB_55962",
+      "latitude": 45.62,
+      "longitude": -67.179,
+      "date": "2021-04-28",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NB_56022",
+      "latitude": 45.95,
+      "longitude": -67.423,
+      "date": "2021-04-28",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NS_04-006-2021",
+      "latitude": 43.859,
+      "longitude": -60.105,
+      "date": "2021-05-17",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NB_56262",
+      "latitude": 47.452,
+      "longitude": -64.944,
+      "date": "2021-05-21",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NB_56302",
+      "latitude": 47.477,
+      "longitude": -64.915,
+      "date": "2021-05-21",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NB_56342",
+      "latitude": 45.261,
+      "longitude": -67.01,
+      "date": "2021-05-21",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NB_56362",
+      "latitude": 45.347,
+      "longitude": -67.341,
+      "date": "2021-05-21",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NB_56382",
+      "latitude": 47.53,
+      "longitude": -64.906,
+      "date": "2021-05-21",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NB_56442",
+      "latitude": 45.302,
+      "longitude": -67.111,
+      "date": "2021-05-21",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NB_56443",
+      "latitude": 45.306,
+      "longitude": -67.103,
+      "date": "2021-05-21",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NB_56462",
+      "latitude": 47.729,
+      "longitude": -64.853,
+      "date": "2021-05-21",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NB_56522",
+      "latitude": 47.818,
+      "longitude": -64.597,
+      "date": "2021-05-21",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NB_56702",
+      "latitude": 47.756,
+      "longitude": -64.691,
+      "date": "2021-05-21",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NB_56722",
+      "latitude": 45.164,
+      "longitude": -67.403,
+      "date": "2021-05-21",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NB_56742",
+      "latitude": 45.139,
+      "longitude": -67.106,
+      "date": "2021-05-21",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NB_56824",
+      "latitude": 45.208,
+      "longitude": -67.308,
+      "date": "2021-05-21",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NB_56842",
+      "latitude": 45.297,
+      "longitude": -67.248,
+      "date": "2021-05-21",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NB_56922",
+      "latitude": 47.879,
+      "longitude": -64.581,
+      "date": "2021-05-21",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NB_56923",
+      "latitude": 47.754,
+      "longitude": -64.689,
+      "date": "2021-05-21",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NB_56965",
+      "latitude": 45.799,
+      "longitude": -67.754,
+      "date": "2021-05-21",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NB_56968",
+      "latitude": 47.41,
+      "longitude": -64.94,
+      "date": "2021-05-21",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NB_56971",
+      "latitude": 47.51,
+      "longitude": -64.942,
+      "date": "2021-05-21",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NL_502",
+      "latitude": 47.76,
+      "longitude": -59.27,
+      "date": "2021-05-21",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NL_503",
+      "latitude": 48.49,
+      "longitude": -59.17,
+      "date": "2021-05-21",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NL_504",
+      "latitude": 47.9,
+      "longitude": -59.05,
+      "date": "2021-05-21",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NS_01-004-2021",
+      "latitude": 4.445,
+      "longitude": -64.293,
+      "date": "2021-05-21",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "outside_canadian_boundary"
+    },
+    {
+      "fire_id": "2021_NS_02-005-2021",
+      "latitude": 43.863,
+      "longitude": -64.87,
+      "date": "2021-05-21",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NS_03-007-2021",
+      "latitude": 1.054,
+      "longitude": -60.337,
+      "date": "2021-05-21",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "outside_canadian_boundary"
+    },
+    {
+      "fire_id": "2021_ON_FOR_FIRE_003",
+      "latitude": 48.819,
+      "longitude": -94.563,
+      "date": "2021-05-21",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_ON_FOR_FIRE_006",
+      "latitude": 48.928,
+      "longitude": -94.542,
+      "date": "2021-05-21",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_QC_140",
+      "latitude": 45.506,
+      "longitude": -70.862,
+      "date": "2021-05-21",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NL_507",
+      "latitude": 49.08,
+      "longitude": -58.12,
+      "date": "2021-05-24",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NB_57002",
+      "latitude": 45.814,
+      "longitude": -67.064,
+      "date": "2021-05-25",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NB_57042",
+      "latitude": 45.928,
+      "longitude": -67.723,
+      "date": "2021-05-25",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NB_57062",
+      "latitude": 47.616,
+      "longitude": -64.854,
+      "date": "2021-05-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NB_57063",
+      "latitude": 45.553,
+      "longitude": -67.106,
+      "date": "2021-05-27",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NB_57064",
+      "latitude": 45.957,
+      "longitude": -67.355,
+      "date": "2021-05-27",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NB_57084",
+      "latitude": 45.392,
+      "longitude": -67.268,
+      "date": "2021-05-28",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NB_57087",
+      "latitude": 45.779,
+      "longitude": -67.601,
+      "date": "2021-05-29",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_ON_FOR_FIRE_018",
+      "latitude": 48.836,
+      "longitude": -93.652,
+      "date": "2021-06-05",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_ON_FOR_FIRE_028",
+      "latitude": 48.944,
+      "longitude": -93.83,
+      "date": "2021-06-08",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NB_57202",
+      "latitude": 47.665,
+      "longitude": -64.89,
+      "date": "2021-06-08",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_ON_FOR_FIRE_032",
+      "latitude": 48.812,
+      "longitude": -93.251,
+      "date": "2021-06-09",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_BC_2021-V70246",
+      "latitude": 48.9375,
+      "longitude": -125.5263,
+      "date": "2021-06-10",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_PC_2021PP1",
+      "latitude": 41.983,
+      "longitude": -82.546,
+      "date": "2021-06-10",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_PC_2021PP2",
+      "latitude": 41.916,
+      "longitude": -82.511,
+      "date": "2021-06-10",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_PC_2021PP3",
+      "latitude": 41.933,
+      "longitude": -82.514,
+      "date": "2021-06-10",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_PC_2021PP4",
+      "latitude": 41.932,
+      "longitude": -82.513,
+      "date": "2021-06-10",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NS_07-017-2021",
+      "latitude": 4.521,
+      "longitude": -64.181,
+      "date": "2021-06-15",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "outside_canadian_boundary"
+    },
+    {
+      "fire_id": "2021_ON_FOR_FIRE_042",
+      "latitude": 48.781,
+      "longitude": -94.276,
+      "date": "2021-06-15",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_QC_388",
+      "latitude": 45.501,
+      "longitude": -70.928,
+      "date": "2021-06-16",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NB_57382",
+      "latitude": 45.54,
+      "longitude": -67.1,
+      "date": "2021-06-19",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_ON_FOR_FIRE_047",
+      "latitude": 48.875,
+      "longitude": -93.612,
+      "date": "2021-06-23",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_ON_FOR_FIRE_048",
+      "latitude": 48.704,
+      "longitude": -93.144,
+      "date": "2021-06-24",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_ON_FOR_FIRE_050",
+      "latitude": 48.873,
+      "longitude": -93.543,
+      "date": "2021-06-27",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_ON_FOR_FIRE_051",
+      "latitude": 48.789,
+      "longitude": -93.67,
+      "date": "2021-07-02",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_QC_454",
+      "latitude": 45.878,
+      "longitude": -70.521,
+      "date": "2021-07-12",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_ON_FOR_FIRE_064",
+      "latitude": 48.613,
+      "longitude": -93.508,
+      "date": "2021-07-17",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_ON_FOR_FIRE_065",
+      "latitude": 48.825,
+      "longitude": -94.596,
+      "date": "2021-07-17",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NB_57542",
+      "latitude": 47.804,
+      "longitude": -64.572,
+      "date": "2021-07-20",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_ON_FOR_FIRE_082",
+      "latitude": 48.974,
+      "longitude": -93.774,
+      "date": "2021-07-24",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_ON_FOR_FIRE_085",
+      "latitude": 48.971,
+      "longitude": -93.84,
+      "date": "2021-07-25",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_ON_FOR_FIRE_086",
+      "latitude": 48.863,
+      "longitude": -93.472,
+      "date": "2021-07-25",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_ON_FOR_FIRE_087",
+      "latitude": 48.77,
+      "longitude": -93.135,
+      "date": "2021-07-25",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_ON_FOR_FIRE_088",
+      "latitude": 48.857,
+      "longitude": -93.074,
+      "date": "2021-07-25",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_ON_FOR_FIRE_095",
+      "latitude": 48.799,
+      "longitude": -93.555,
+      "date": "2021-07-27",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NB_57602",
+      "latitude": 45.841,
+      "longitude": -67.539,
+      "date": "2021-08-01",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_QC_476",
+      "latitude": 45.764,
+      "longitude": -70.92,
+      "date": "2021-08-01",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_ON_FOR_FIRE_124",
+      "latitude": 48.748,
+      "longitude": -93.327,
+      "date": "2021-08-10",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NB_57682",
+      "latitude": 47.725,
+      "longitude": -64.704,
+      "date": "2021-08-11",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NB_57703",
+      "latitude": 47.669,
+      "longitude": -64.972,
+      "date": "2021-08-11",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NB_57704",
+      "latitude": 47.47,
+      "longitude": -64.962,
+      "date": "2021-08-11",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_BC_2021-V72576",
+      "latitude": 48.8783,
+      "longitude": -125.057,
+      "date": "2021-08-13",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NL_517",
+      "latitude": 48.5,
+      "longitude": -59.14,
+      "date": "2021-08-13",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_BC_2021-N72597",
+      "latitude": 48.985,
+      "longitude": -116.8178,
+      "date": "2021-08-14",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "outside_canadian_boundary"
+    },
+    {
+      "fire_id": "2021_ON_FOR_FIRE_133",
+      "latitude": 48.883,
+      "longitude": -93.433,
+      "date": "2021-08-14",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NB_57783",
+      "latitude": 47.706,
+      "longitude": -64.911,
+      "date": "2021-08-18",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_ON_FOR_FIRE_144",
+      "latitude": 48.695,
+      "longitude": -93.319,
+      "date": "2021-08-19",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_ON_FOR_FIRE_154",
+      "latitude": 48.907,
+      "longitude": -93.607,
+      "date": "2021-09-15",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NS_16-001-2021",
+      "latitude": 46.011,
+      "longitude": -61.341,
+      "date": "2021-09-16",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_ON_FOR_FIRE_155",
+      "latitude": 48.724,
+      "longitude": -93.192,
+      "date": "2021-09-23",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2021_NB_58002",
+      "latitude": 47.556,
+      "longitude": -64.952,
+      "date": "2021-10-05",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NB_58183",
+      "latitude": 45.153,
+      "longitude": -67.126,
+      "date": "2022-05-05",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NB_58444",
+      "latitude": 45.345,
+      "longitude": -67.329,
+      "date": "2022-05-05",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NB_58602",
+      "latitude": 47.479,
+      "longitude": -64.943,
+      "date": "2022-05-05",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NS_16-001-2022",
+      "latitude": 46.034,
+      "longitude": -61.536,
+      "date": "2022-05-05",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NB_58664",
+      "latitude": 45.223,
+      "longitude": -67.417,
+      "date": "2022-05-07",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NB_58666",
+      "latitude": 47.725,
+      "longitude": -64.83,
+      "date": "2022-05-07",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NB_58742",
+      "latitude": 47.619,
+      "longitude": -64.864,
+      "date": "2022-05-09",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NB_58743",
+      "latitude": 47.613,
+      "longitude": -64.904,
+      "date": "2022-05-09",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NB_58748",
+      "latitude": 47.4,
+      "longitude": -64.945,
+      "date": "2022-05-09",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NB_58763",
+      "latitude": 45.893,
+      "longitude": -67.501,
+      "date": "2022-05-10",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NB_58765",
+      "latitude": 47.669,
+      "longitude": -64.829,
+      "date": "2022-05-10",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NB_58784",
+      "latitude": 47.596,
+      "longitude": -64.942,
+      "date": "2022-05-11",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NB_58789",
+      "latitude": 45.394,
+      "longitude": -67.304,
+      "date": "2022-05-11",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_PC_2022PP1",
+      "latitude": 41.966,
+      "longitude": -82.531,
+      "date": "2022-05-11",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_PC_2022PP2",
+      "latitude": 41.918,
+      "longitude": -82.509,
+      "date": "2022-05-11",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NB_58808",
+      "latitude": 45.234,
+      "longitude": -67.283,
+      "date": "2022-05-12",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NS_16-004-2022",
+      "latitude": 46.406,
+      "longitude": -61.151,
+      "date": "2022-05-13",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_QC_197",
+      "latitude": 45.982,
+      "longitude": -70.696,
+      "date": "2022-05-13",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NL_501",
+      "latitude": 47.902,
+      "longitude": -59.049,
+      "date": "2022-05-15",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NL_503",
+      "latitude": 47.857,
+      "longitude": -59.218,
+      "date": "2022-05-15",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NL_504",
+      "latitude": 47.866,
+      "longitude": -59.181,
+      "date": "2022-05-15",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NS_16-006-2022",
+      "latitude": 46.236,
+      "longitude": -61.289,
+      "date": "2022-05-18",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NS_16-007-2022",
+      "latitude": 46.036,
+      "longitude": -61.125,
+      "date": "2022-05-18",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NS_16-008-2022",
+      "latitude": 46.241,
+      "longitude": -61.268,
+      "date": "2022-05-18",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NB_58922",
+      "latitude": 47.559,
+      "longitude": -64.965,
+      "date": "2022-05-18",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NL_511",
+      "latitude": 47.774,
+      "longitude": -59.271,
+      "date": "2022-05-23",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NS_17-003-2022",
+      "latitude": 46.523,
+      "longitude": -61.038,
+      "date": "2022-05-24",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NS_16-010-2022",
+      "latitude": 46.523,
+      "longitude": -61.038,
+      "date": "2022-06-01",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NB_59123",
+      "latitude": 47.015,
+      "longitude": -64.882,
+      "date": "2022-06-02",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_ON_FOR_FIRE_003",
+      "latitude": 48.699,
+      "longitude": -93.264,
+      "date": "2022-06-06",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NB_59202",
+      "latitude": 47.556,
+      "longitude": -64.952,
+      "date": "2022-06-07",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_PC_2022PP3",
+      "latitude": 41.916,
+      "longitude": -82.508,
+      "date": "2022-06-09",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NB_59342",
+      "latitude": 45.642,
+      "longitude": -67.227,
+      "date": "2022-07-06",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NS_09-013-2022",
+      "latitude": 44.793,
+      "longitude": -62.943,
+      "date": "2022-07-06",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NS_16-012-2022",
+      "latitude": 46.178,
+      "longitude": -61.154,
+      "date": "2022-07-12",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NB_59382",
+      "latitude": 44.959,
+      "longitude": -67.007,
+      "date": "2022-07-14",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NB_59383",
+      "latitude": 45.301,
+      "longitude": -67.282,
+      "date": "2022-07-14",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NB_59422",
+      "latitude": 45.583,
+      "longitude": -67.326,
+      "date": "2022-07-16",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NB_59462",
+      "latitude": 45.97,
+      "longitude": -67.172,
+      "date": "2022-07-18",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NS_02-005-2022",
+      "latitude": 43.915,
+      "longitude": -64.776,
+      "date": "2022-07-25",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NS_06-003-2022",
+      "latitude": 44.297,
+      "longitude": -69.227,
+      "date": "2022-08-02",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "outside_canadian_boundary"
+    },
+    {
+      "fire_id": "2022_NB_59602",
+      "latitude": 45.273,
+      "longitude": -67.23,
+      "date": "2022-08-06",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_BC_2022-V71165",
+      "latitude": 48.8,
+      "longitude": -125.183,
+      "date": "2022-08-10",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_PC_2022PR1",
+      "latitude": 48.8,
+      "longitude": -125.18,
+      "date": "2022-08-11",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_ON_FOR_FIRE_009",
+      "latitude": 48.9,
+      "longitude": -93.606,
+      "date": "2022-08-12",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_PC_2022TI2",
+      "latitude": 44.576,
+      "longitude": -75.698,
+      "date": "2022-08-17",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_ON_FOR_FIRE_010",
+      "latitude": 48.848,
+      "longitude": -93.39,
+      "date": "2022-08-20",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_BC_2022-V11746",
+      "latitude": 48.976,
+      "longitude": -120.703,
+      "date": "2022-08-24",
+      "is_large": 0,
+      "became_large": 1,
+      "exclusion_reason": "outside_canadian_boundary"
+    },
+    {
+      "fire_id": "2022_BC_2022-V12079",
+      "latitude": 48.996,
+      "longitude": -121.423,
+      "date": "2022-08-27",
+      "is_large": 0,
+      "became_large": 1,
+      "exclusion_reason": "outside_canadian_boundary"
+    },
+    {
+      "fire_id": "2022_NS_09-019-2022",
+      "latitude": 44.779,
+      "longitude": -62.936,
+      "date": "2022-09-16",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NB_59782",
+      "latitude": 45.933,
+      "longitude": -67.237,
+      "date": "2022-09-16",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NB_59802",
+      "latitude": 45.91,
+      "longitude": -67.107,
+      "date": "2022-09-17",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NB_59822",
+      "latitude": 45.206,
+      "longitude": -67.142,
+      "date": "2022-09-17",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NB_59882",
+      "latitude": 45.496,
+      "longitude": -67.021,
+      "date": "2022-09-20",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NB_59962",
+      "latitude": 47.516,
+      "longitude": -64.92,
+      "date": "2022-10-15",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NB_60042",
+      "latitude": 47.687,
+      "longitude": -64.822,
+      "date": "2022-11-01",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NB_60102",
+      "latitude": 47.061,
+      "longitude": -64.901,
+      "date": "2022-11-06",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NB_60202",
+      "latitude": 47.687,
+      "longitude": -64.822,
+      "date": "2022-11-09",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2022_NB_60302",
+      "latitude": 45.302,
+      "longitude": -67.259,
+      "date": "2022-11-16",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_PC_2023PP1",
+      "latitude": 41.9352,
+      "longitude": -82.5175,
+      "date": "2023-02-27",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NS_04-002-2023",
+      "latitude": 43.8643,
+      "longitude": -66.0535,
+      "date": "2023-03-25",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_PC_2023PP2",
+      "latitude": 41.9355,
+      "longitude": -82.5168,
+      "date": "2023-03-31",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NB_60363",
+      "latitude": 45.2081,
+      "longitude": -67.0097,
+      "date": "2023-04-14",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_QC_11",
+      "latitude": 45.6033,
+      "longitude": -70.9267,
+      "date": "2023-04-16",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NS_15-001-2023",
+      "latitude": 46.1867,
+      "longitude": -59.8787,
+      "date": "2023-04-20",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_QC_13",
+      "latitude": 45.605,
+      "longitude": -70.9319,
+      "date": "2023-04-20",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_QC_14",
+      "latitude": 45.6078,
+      "longitude": -70.9408,
+      "date": "2023-04-20",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NB_60626",
+      "latitude": 45.9598,
+      "longitude": -67.244,
+      "date": "2023-04-22",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NS_15-003-2023",
+      "latitude": 46.148,
+      "longitude": -59.9591,
+      "date": "2023-04-24",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NB_60882",
+      "latitude": 47.5095,
+      "longitude": -64.9498,
+      "date": "2023-04-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NB_60902",
+      "latitude": 47.5112,
+      "longitude": -64.9461,
+      "date": "2023-04-27",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NL_501",
+      "latitude": 47.462,
+      "longitude": -59.1659,
+      "date": "2023-04-28",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "outside_canadian_boundary"
+    },
+    {
+      "fire_id": "2023_NL_502",
+      "latitude": 47.5225,
+      "longitude": -59.2338,
+      "date": "2023-04-28",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "outside_canadian_boundary"
+    },
+    {
+      "fire_id": "2023_NL_503",
+      "latitude": 47.5102,
+      "longitude": -59.1607,
+      "date": "2023-04-28",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NL_504",
+      "latitude": 47.7867,
+      "longitude": -59.278,
+      "date": "2023-04-28",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NL_505",
+      "latitude": 47.774,
+      "longitude": -59.2707,
+      "date": "2023-04-28",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NL_506",
+      "latitude": 47.8471,
+      "longitude": -59.3435,
+      "date": "2023-04-28",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NL_507",
+      "latitude": 47.7723,
+      "longitude": -59.2825,
+      "date": "2023-04-28",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NL_508",
+      "latitude": 47.8937,
+      "longitude": -59.4016,
+      "date": "2023-04-28",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NL_510",
+      "latitude": 47.8252,
+      "longitude": -59.4016,
+      "date": "2023-04-28",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NL_518",
+      "latitude": 47.8342,
+      "longitude": -59.2994,
+      "date": "2023-04-28",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NL_520",
+      "latitude": 47.9034,
+      "longitude": -59.047,
+      "date": "2023-04-28",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NL_521",
+      "latitude": 47.9016,
+      "longitude": -59.0515,
+      "date": "2023-04-28",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NB_61022",
+      "latitude": 45.7415,
+      "longitude": -67.0149,
+      "date": "2023-04-29",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NL_524",
+      "latitude": 49.9066,
+      "longitude": -59.0677,
+      "date": "2023-04-29",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "outside_canadian_boundary"
+    },
+    {
+      "fire_id": "2023_NB_61026",
+      "latitude": 45.9886,
+      "longitude": -67.6073,
+      "date": "2023-04-30",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_ON_FOR_FIRE_001",
+      "latitude": 48.9378,
+      "longitude": -93.9251,
+      "date": "2023-04-30",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NS_04-012-2023",
+      "latitude": 43.8685,
+      "longitude": -66.1471,
+      "date": "2023-05-01",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NS_04-013-2023",
+      "latitude": 43.8516,
+      "longitude": -66.147,
+      "date": "2023-05-01",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NL_525",
+      "latitude": 47.8965,
+      "longitude": -59.0657,
+      "date": "2023-05-02",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NL_527",
+      "latitude": 47.9454,
+      "longitude": -59.9737,
+      "date": "2023-05-02",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "outside_canadian_boundary"
+    },
+    {
+      "fire_id": "2023_NB_61082",
+      "latitude": 47.6969,
+      "longitude": -64.7221,
+      "date": "2023-05-02",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NL_529",
+      "latitude": 47.8951,
+      "longitude": -59.0793,
+      "date": "2023-05-02",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NS_04-015-2023",
+      "latitude": 43.8511,
+      "longitude": -66.1276,
+      "date": "2023-05-02",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NS_16-003-2023",
+      "latitude": 46.2073,
+      "longitude": -61.297,
+      "date": "2023-05-02",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NS_16-004-2023",
+      "latitude": 46.4176,
+      "longitude": -61.0873,
+      "date": "2023-05-02",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NL_531",
+      "latitude": 47.8461,
+      "longitude": -59.2473,
+      "date": "2023-05-04",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NL_109",
+      "latitude": 46.9171,
+      "longitude": -55.3837,
+      "date": "2023-05-06",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NB_61164",
+      "latitude": 47.7273,
+      "longitude": -64.6869,
+      "date": "2023-05-07",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NS_04-018-2023",
+      "latitude": 43.8646,
+      "longitude": -66.1392,
+      "date": "2023-05-10",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NB_61423",
+      "latitude": 45.9664,
+      "longitude": -67.5765,
+      "date": "2023-05-12",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NB_61444",
+      "latitude": 45.9868,
+      "longitude": -67.4361,
+      "date": "2023-05-12",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NS_16-006-2023",
+      "latitude": 46.2745,
+      "longitude": -61.0367,
+      "date": "2023-05-15",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NS_16-007-2023",
+      "latitude": 46.394,
+      "longitude": -61.0761,
+      "date": "2023-05-15",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NB_61602",
+      "latitude": 45.2169,
+      "longitude": -67.3194,
+      "date": "2023-05-16",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NB_61622",
+      "latitude": 47.3486,
+      "longitude": -64.9869,
+      "date": "2023-05-16",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NB_61665",
+      "latitude": 47.3479,
+      "longitude": -64.987,
+      "date": "2023-05-20",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NB_61742",
+      "latitude": 47.5286,
+      "longitude": -64.9202,
+      "date": "2023-05-21",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NB_61862",
+      "latitude": 47.4402,
+      "longitude": -64.9814,
+      "date": "2023-05-28",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NS_16-008-2023",
+      "latitude": 46.0473,
+      "longitude": -61.2767,
+      "date": "2023-05-29",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NB_61962",
+      "latitude": 45.9333,
+      "longitude": -67.5853,
+      "date": "2023-05-30",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NS_01-021-2023",
+      "latitude": 35.47,
+      "longitude": -64.325,
+      "date": "2023-05-30",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "outside_canadian_boundary"
+    },
+    {
+      "fire_id": "2023_ON_FOR_FIRE_003",
+      "latitude": 48.8736,
+      "longitude": -93.5584,
+      "date": "2023-05-30",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_BC_2023-V70546",
+      "latitude": 48.7871,
+      "longitude": -125.174,
+      "date": "2023-05-31",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_PC_2023PR2",
+      "latitude": 48.7877,
+      "longitude": -125.173,
+      "date": "2023-06-01",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NB_62124",
+      "latitude": 45.9488,
+      "longitude": -67.4082,
+      "date": "2023-06-01",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NB_62182",
+      "latitude": 47.7416,
+      "longitude": -64.632,
+      "date": "2023-06-02",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_ON_FOR_FIRE_005",
+      "latitude": 48.8179,
+      "longitude": -93.2758,
+      "date": "2023-06-05",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_BC_2023-V90661",
+      "latitude": 50.5233,
+      "longitude": -128.029,
+      "date": "2023-06-08",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_ON_FOR_FIRE_006",
+      "latitude": 48.8106,
+      "longitude": -93.3261,
+      "date": "2023-06-08",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_ON_FOR_FIRE_008",
+      "latitude": 48.7048,
+      "longitude": -93.2031,
+      "date": "2023-06-10",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_BC_2023-V90743",
+      "latitude": 50.659,
+      "longitude": -128.036,
+      "date": "2023-06-12",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_ON_FOR_FIRE_013",
+      "latitude": 48.7431,
+      "longitude": -93.3332,
+      "date": "2023-06-27",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_ON_FOR_FIRE_016",
+      "latitude": 48.8419,
+      "longitude": -93.5976,
+      "date": "2023-07-11",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_BC_2023-N52245",
+      "latitude": 48.9986,
+      "longitude": -117.173,
+      "date": "2023-07-25",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_ON_FOR_FIRE_027",
+      "latitude": 48.7297,
+      "longitude": -93.8519,
+      "date": "2023-08-02",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_QC_657",
+      "latitude": 45.9339,
+      "longitude": -70.9536,
+      "date": "2023-08-15",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_BC_2023-N52784",
+      "latitude": 48.9996,
+      "longitude": -117.18,
+      "date": "2023-08-17",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NB_62582",
+      "latitude": 45.8971,
+      "longitude": -67.4783,
+      "date": "2023-08-22",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_MB_MB-WE066",
+      "latitude": 40.0,
+      "longitude": -134.0,
+      "date": "2023-09-16",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "outside_canadian_boundary"
+    },
+    {
+      "fire_id": "2023_NB_62722",
+      "latitude": 47.851,
+      "longitude": -64.639,
+      "date": "2023-12-13",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NB_62742",
+      "latitude": 45.968,
+      "longitude": -67.239,
+      "date": "2023-12-19",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NB_62743",
+      "latitude": 45.94,
+      "longitude": -67.113,
+      "date": "2023-12-19",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NB_62762",
+      "latitude": 45.957,
+      "longitude": -67.138,
+      "date": "2023-12-19",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NB_62763",
+      "latitude": 45.985,
+      "longitude": -67.22,
+      "date": "2023-12-19",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2023_NB_62782",
+      "latitude": 47.851,
+      "longitude": -64.64,
+      "date": "2023-12-21",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_PC_2024PP1",
+      "latitude": 41.939,
+      "longitude": -82.516,
+      "date": "2024-02-21",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_PC_2024PP2",
+      "latitude": 41.945,
+      "longitude": -82.517,
+      "date": "2024-03-05",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_PC_2024PP3",
+      "latitude": 41.954,
+      "longitude": -82.522,
+      "date": "2024-03-22",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NS_02-001-2024",
+      "latitude": 43.9515,
+      "longitude": -64.834,
+      "date": "2024-04-16",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NB_63342",
+      "latitude": 47.36,
+      "longitude": -64.979,
+      "date": "2024-04-24",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_ON_FOR_FIRE_001",
+      "latitude": 48.8841,
+      "longitude": -94.4247,
+      "date": "2024-04-25",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_ON_FOR_FIRE_002",
+      "latitude": 48.588,
+      "longitude": -93.561,
+      "date": "2024-04-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NB_63406",
+      "latitude": 47.6506,
+      "longitude": -64.9778,
+      "date": "2024-04-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NB_63408",
+      "latitude": 47.5094,
+      "longitude": -64.9523,
+      "date": "2024-04-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NB_63422",
+      "latitude": 47.561,
+      "longitude": -64.942,
+      "date": "2024-04-27",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NB_63462",
+      "latitude": 47.716,
+      "longitude": -64.705,
+      "date": "2024-04-28",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NS_04-005-2024",
+      "latitude": 43.827,
+      "longitude": -66.066,
+      "date": "2024-04-29",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NS_09-001-2024",
+      "latitude": 44.897,
+      "longitude": -62.601,
+      "date": "2024-04-29",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NB_63522",
+      "latitude": 45.115,
+      "longitude": -67.08,
+      "date": "2024-04-29",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NB_63566",
+      "latitude": 45.5794,
+      "longitude": -67.3242,
+      "date": "2024-05-01",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NB_63569",
+      "latitude": 47.8028,
+      "longitude": -64.7884,
+      "date": "2024-05-01",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NB_63585",
+      "latitude": 47.6254,
+      "longitude": -64.8114,
+      "date": "2024-05-01",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NB_63643",
+      "latitude": 45.205,
+      "longitude": -67.287,
+      "date": "2024-05-04",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NB_63662",
+      "latitude": 45.274,
+      "longitude": -67.209,
+      "date": "2024-05-05",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NB_63668",
+      "latitude": 45.897,
+      "longitude": -67.075,
+      "date": "2024-05-05",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NS_04-007-2024",
+      "latitude": 43.777,
+      "longitude": -66.117,
+      "date": "2024-05-06",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NB_63723",
+      "latitude": 47.5161,
+      "longitude": -64.9196,
+      "date": "2024-05-08",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NB_63724",
+      "latitude": 47.8666,
+      "longitude": -64.6497,
+      "date": "2024-05-08",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NB_63842",
+      "latitude": 44.976,
+      "longitude": -67.003,
+      "date": "2024-05-13",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NB_63942",
+      "latitude": 45.312,
+      "longitude": -67.282,
+      "date": "2024-05-17",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NB_64042",
+      "latitude": 45.598,
+      "longitude": -67.331,
+      "date": "2024-05-21",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NB_64124",
+      "latitude": 45.968,
+      "longitude": -67.127,
+      "date": "2024-05-25",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_QC_144",
+      "latitude": 45.7717,
+      "longitude": -70.5072,
+      "date": "2024-06-05",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NB_64242",
+      "latitude": 45.144,
+      "longitude": -67.08,
+      "date": "2024-06-17",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NB_64345",
+      "latitude": 45.161,
+      "longitude": -67.402,
+      "date": "2024-06-21",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NS_16-001-2024",
+      "latitude": 46.112,
+      "longitude": -61.207,
+      "date": "2024-07-08",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_QC_378",
+      "latitude": 45.932,
+      "longitude": -70.446,
+      "date": "2024-07-27",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NB_64622",
+      "latitude": 47.595,
+      "longitude": -64.908,
+      "date": "2024-07-29",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NB_64722",
+      "latitude": 47.348,
+      "longitude": -64.997,
+      "date": "2024-08-10",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NB_64742",
+      "latitude": 47.349,
+      "longitude": -64.998,
+      "date": "2024-08-11",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NB_64762",
+      "latitude": 47.514,
+      "longitude": -64.924,
+      "date": "2024-08-13",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_MB_MB-WE068",
+      "latitude": 47.517,
+      "longitude": -129.05,
+      "date": "2024-08-25",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "outside_canadian_boundary"
+    },
+    {
+      "fire_id": "2024_ON_FOR_FIRE_009",
+      "latitude": 48.823,
+      "longitude": -93.04,
+      "date": "2024-08-25",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NB_64942",
+      "latitude": 45.884,
+      "longitude": -67.002,
+      "date": "2024-09-03",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NB_65022",
+      "latitude": 45.271,
+      "longitude": -67.419,
+      "date": "2024-09-11",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NB_65042",
+      "latitude": 47.807,
+      "longitude": -64.572,
+      "date": "2024-09-12",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NB_65062",
+      "latitude": 45.842,
+      "longitude": -67.312,
+      "date": "2024-09-13",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NL_515",
+      "latitude": 49.094,
+      "longitude": -58.423,
+      "date": "2024-09-16",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NB_65142",
+      "latitude": 45.203,
+      "longitude": -67.294,
+      "date": "2024-09-17",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NB_65182",
+      "latitude": 45.196,
+      "longitude": -67.321,
+      "date": "2024-09-19",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NB_65183",
+      "latitude": 45.84,
+      "longitude": -67.045,
+      "date": "2024-09-19",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NB_65282",
+      "latitude": 47.822,
+      "longitude": -64.633,
+      "date": "2024-10-01",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_ON_FOR_FIRE_018",
+      "latitude": 48.653,
+      "longitude": -93.345,
+      "date": "2024-10-02",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NB_65322",
+      "latitude": 47.859,
+      "longitude": -64.561,
+      "date": "2024-10-04",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NB_65402",
+      "latitude": 47.858,
+      "longitude": -64.562,
+      "date": "2024-10-13",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NB_65522",
+      "latitude": 47.36,
+      "longitude": -64.978,
+      "date": "2024-10-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NB_65543",
+      "latitude": 45.521,
+      "longitude": -67.09,
+      "date": "2024-10-27",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NB_65702",
+      "latitude": 47.549,
+      "longitude": -64.977,
+      "date": "2024-10-31",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NB_65742",
+      "latitude": 45.997,
+      "longitude": -67.414,
+      "date": "2024-11-01",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NB_65802",
+      "latitude": 47.011,
+      "longitude": -64.9061,
+      "date": "2024-12-17",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2024_NB_65822",
+      "latitude": 47.8248,
+      "longitude": -64.6312,
+      "date": "2024-12-17",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_65882",
+      "latitude": 47.3098,
+      "longitude": -64.9726,
+      "date": "2025-01-08",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_66083",
+      "latitude": 45.2558,
+      "longitude": -67.0067,
+      "date": "2025-04-21",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_66084",
+      "latitude": 45.2707,
+      "longitude": -67.0669,
+      "date": "2025-04-21",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_66122",
+      "latitude": 45.3247,
+      "longitude": -67.3283,
+      "date": "2025-04-21",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_66442",
+      "latitude": 45.3022,
+      "longitude": -67.11,
+      "date": "2025-04-25",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_66466",
+      "latitude": 45.9009,
+      "longitude": -67.4894,
+      "date": "2025-04-25",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_66469",
+      "latitude": 45.9998,
+      "longitude": -67.0152,
+      "date": "2025-04-25",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_66762",
+      "latitude": 47.7278,
+      "longitude": -64.8187,
+      "date": "2025-05-05",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_66763",
+      "latitude": 47.8019,
+      "longitude": -64.8518,
+      "date": "2025-05-05",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NL_129",
+      "latitude": 46.8681,
+      "longitude": -55.8083,
+      "date": "2025-05-06",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NL_502",
+      "latitude": 47.8261,
+      "longitude": -59.2155,
+      "date": "2025-05-06",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NL_503",
+      "latitude": 47.8011,
+      "longitude": -59.3298,
+      "date": "2025-05-06",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NL_147",
+      "latitude": 47.5729,
+      "longitude": -52.0916,
+      "date": "2025-05-08",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "outside_canadian_boundary"
+    },
+    {
+      "fire_id": "2025_NL_148",
+      "latitude": 46.9641,
+      "longitude": -52.9221,
+      "date": "2025-05-08",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NL_508",
+      "latitude": 47.9,
+      "longitude": -59.05,
+      "date": "2025-05-08",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NL_509",
+      "latitude": 47.8571,
+      "longitude": -59.2306,
+      "date": "2025-05-08",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_ON_FOR_FIRE_003",
+      "latitude": 48.6785,
+      "longitude": -93.5399,
+      "date": "2025-05-11",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_66882",
+      "latitude": 47.6255,
+      "longitude": -64.8115,
+      "date": "2025-05-12",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_66962",
+      "latitude": 47.8251,
+      "longitude": -64.611,
+      "date": "2025-05-15",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_66984",
+      "latitude": 47.7311,
+      "longitude": -64.7438,
+      "date": "2025-05-16",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_67022",
+      "latitude": 45.3594,
+      "longitude": -67.3457,
+      "date": "2025-05-18",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_PC_2025PP3",
+      "latitude": 41.9313,
+      "longitude": -82.5161,
+      "date": "2025-05-19",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_PC_2025PP4",
+      "latitude": 41.9313,
+      "longitude": -82.5161,
+      "date": "2025-05-19",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_ON_FOR_FIRE_006",
+      "latitude": 48.9405,
+      "longitude": -93.9251,
+      "date": "2025-05-22",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_AB_GWF-030-2025",
+      "latitude": 55.6049,
+      "longitude": -119.3411,
+      "date": "2025-05-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2025_AB_LWF-088-2025",
+      "latitude": 55.9108,
+      "longitude": -110.7436,
+      "date": "2025-05-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2025_BC_2025-V60380",
+      "latitude": 48.8426,
+      "longitude": -123.756,
+      "date": "2025-05-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2025_BC_2025-V50381",
+      "latitude": 49.8496,
+      "longitude": -124.4448,
+      "date": "2025-05-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2025_BC_2025-G90382",
+      "latitude": 59.3748,
+      "longitude": -120.0344,
+      "date": "2025-05-26",
+      "is_large": 0,
+      "became_large": 1,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2025_AB_PWF-041-2025",
+      "latitude": 57.2519,
+      "longitude": -117.9975,
+      "date": "2025-05-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2025_AB_PWF-042-2025",
+      "latitude": 57.297,
+      "longitude": -117.9724,
+      "date": "2025-05-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2025_BC_2025-C10383",
+      "latitude": 52.8121,
+      "longitude": -122.4696,
+      "date": "2025-05-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2025_SK_25DN-LLIR06",
+      "latitude": 54.0577,
+      "longitude": -109.1533,
+      "date": "2025-05-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2025_NL_603",
+      "latitude": 53.3201,
+      "longitude": -60.3903,
+      "date": "2025-05-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2023_MB_MB-NO138",
+      "latitude": 58.0642,
+      "longitude": -99.3756,
+      "date": "2025-05-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2023_MB_MB-NO141",
+      "latitude": 59.3911,
+      "longitude": -99.7375,
+      "date": "2025-05-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2023_MB_MB-NO142",
+      "latitude": 58.7425,
+      "longitude": -97.4225,
+      "date": "2025-05-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2023_MB_MB-NO143",
+      "latitude": 58.4175,
+      "longitude": -97.9192,
+      "date": "2025-05-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2023_MB_MB-NO144",
+      "latitude": 58.1986,
+      "longitude": -97.2689,
+      "date": "2025-05-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2023_MB_MB-NO145",
+      "latitude": 57.9239,
+      "longitude": -97.0222,
+      "date": "2025-05-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2023_MB_MB-NO146",
+      "latitude": 54.8019,
+      "longitude": -93.2558,
+      "date": "2025-05-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2023_MB_MB-NO147",
+      "latitude": 55.3117,
+      "longitude": -94.0558,
+      "date": "2025-05-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2023_MB_MB-NO148",
+      "latitude": 59.8322,
+      "longitude": -100.9319,
+      "date": "2025-05-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2025_AB_WWF-021-2025",
+      "latitude": 54.6747,
+      "longitude": -115.5187,
+      "date": "2025-05-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2025_NT_EV001-25",
+      "latitude": 68.324,
+      "longitude": -133.6265,
+      "date": "2025-05-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2025_SK_25LX-KNEE",
+      "latitude": 55.835,
+      "longitude": -106.8477,
+      "date": "2025-05-26",
+      "is_large": 0,
+      "became_large": 1,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2025_SK_25DB-PNIR15",
+      "latitude": 55.1744,
+      "longitude": -102.927,
+      "date": "2025-05-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2025_BC_2025-K20384",
+      "latitude": 50.5076,
+      "longitude": -121.2867,
+      "date": "2025-05-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2025_AB_EWF-031-2025",
+      "latitude": 53.6522,
+      "longitude": -116.01,
+      "date": "2025-05-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2025_AB_LWF-089-2025",
+      "latitude": 55.9077,
+      "longitude": -110.7418,
+      "date": "2025-05-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2025_NB_67062",
+      "latitude": 48.0187,
+      "longitude": -66.4151,
+      "date": "2025-05-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2025_ON_NOR_FIRE_004",
+      "latitude": 46.8786,
+      "longitude": -80.2938,
+      "date": "2025-05-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2025_ON_WAW_FIRE_001",
+      "latitude": 49.5645,
+      "longitude": -85.9399,
+      "date": "2025-05-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2025_BC_2025-G90386",
+      "latitude": 59.2474,
+      "longitude": -121.7566,
+      "date": "2025-05-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2025_SK_25LX-CANOE",
+      "latitude": 55.1331,
+      "longitude": -108.1474,
+      "date": "2025-05-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2025_AB_LWF-090-2025",
+      "latitude": 55.193,
+      "longitude": -110.6881,
+      "date": "2025-05-26",
+      "is_large": 0,
+      "became_large": 1,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2025_NB_67063",
+      "latitude": 45.8724,
+      "longitude": -67.456,
+      "date": "2025-05-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2025_AB_MWF-012-2025",
+      "latitude": 57.5582,
+      "longitude": -113.1658,
+      "date": "2025-05-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2025_AB_SWF-078-2025",
+      "latitude": 55.9638,
+      "longitude": -115.3827,
+      "date": "2025-05-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2025_PC_2025WB2",
+      "latitude": 60.2278,
+      "longitude": -114.4031,
+      "date": "2025-05-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2025_PC_2025PP5",
+      "latitude": 41.9525,
+      "longitude": -82.5257,
+      "date": "2025-05-27",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_PC_2025PP6",
+      "latitude": 41.9371,
+      "longitude": -82.5177,
+      "date": "2025-05-27",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_67082",
+      "latitude": 45.9429,
+      "longitude": -67.1416,
+      "date": "2025-05-28",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_67084",
+      "latitude": 45.2219,
+      "longitude": -67.3042,
+      "date": "2025-05-28",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NL_518",
+      "latitude": 48.6427,
+      "longitude": -59.0036,
+      "date": "2025-05-30",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_ON_FOR_FIRE_013",
+      "latitude": 48.9964,
+      "longitude": -93.03,
+      "date": "2025-06-06",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_67222",
+      "latitude": 47.5221,
+      "longitude": -64.9382,
+      "date": "2025-06-07",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_67322",
+      "latitude": 45.9291,
+      "longitude": -67.0428,
+      "date": "2025-06-13",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_67362",
+      "latitude": 45.2587,
+      "longitude": -67.2469,
+      "date": "2025-06-16",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_67382",
+      "latitude": 45.9579,
+      "longitude": -67.2434,
+      "date": "2025-06-16",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_PC_2025PP7",
+      "latitude": 41.9313,
+      "longitude": -82.5161,
+      "date": "2025-06-17",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_PC_2025PP8",
+      "latitude": 41.9524,
+      "longitude": -82.5255,
+      "date": "2025-06-17",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_67562",
+      "latitude": 45.9579,
+      "longitude": -67.2434,
+      "date": "2025-07-02",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NL_533",
+      "latitude": 46.674,
+      "longitude": -56.2701,
+      "date": "2025-07-08",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "outside_canadian_boundary"
+    },
+    {
+      "fire_id": "2025_NB_67722",
+      "latitude": 45.2611,
+      "longitude": -67.1038,
+      "date": "2025-07-16",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_67782",
+      "latitude": 45.1438,
+      "longitude": -67.0803,
+      "date": "2025-07-17",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_67784",
+      "latitude": 45.6955,
+      "longitude": -67.1875,
+      "date": "2025-07-17",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_67802",
+      "latitude": 47.8628,
+      "longitude": -64.5236,
+      "date": "2025-07-18",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_67803",
+      "latitude": 45.1858,
+      "longitude": -67.2045,
+      "date": "2025-07-18",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_67822",
+      "latitude": 47.5479,
+      "longitude": -64.9284,
+      "date": "2025-07-19",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_67823",
+      "latitude": 45.1603,
+      "longitude": -67.3194,
+      "date": "2025-07-19",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_67862",
+      "latitude": 47.6732,
+      "longitude": -64.8426,
+      "date": "2025-07-22",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_BC_2025-R91064",
+      "latitude": 56.7041,
+      "longitude": -131.1391,
+      "date": "2025-07-25",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_67942",
+      "latitude": 45.5784,
+      "longitude": -67.326,
+      "date": "2025-07-27",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_67962",
+      "latitude": 47.7279,
+      "longitude": -64.7019,
+      "date": "2025-07-29",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_BC_2025-V11119",
+      "latitude": 53.0514,
+      "longitude": -131.7223,
+      "date": "2025-07-31",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_68022",
+      "latitude": 47.6124,
+      "longitude": -64.869,
+      "date": "2025-08-01",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_68042",
+      "latitude": 47.7946,
+      "longitude": -64.5576,
+      "date": "2025-08-01",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_68043",
+      "latitude": 47.627,
+      "longitude": -64.81,
+      "date": "2025-08-01",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_68044",
+      "latitude": 47.7061,
+      "longitude": -64.9564,
+      "date": "2025-08-01",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_68084",
+      "latitude": 47.7532,
+      "longitude": -64.7712,
+      "date": "2025-08-02",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_MB_MB-NO190",
+      "latitude": 85.2,
+      "longitude": -93.7689,
+      "date": "2025-08-04",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "outside_canadian_boundary"
+    },
+    {
+      "fire_id": "2025_NB_68222",
+      "latitude": 45.1472,
+      "longitude": -67.0053,
+      "date": "2025-08-05",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_68302",
+      "latitude": 47.8527,
+      "longitude": -64.6691,
+      "date": "2025-08-06",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_68311",
+      "latitude": 47.7795,
+      "longitude": -64.6123,
+      "date": "2025-08-06",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_68405",
+      "latitude": 45.8837,
+      "longitude": -67.5898,
+      "date": "2025-08-09",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_68526",
+      "latitude": 47.7762,
+      "longitude": -64.8088,
+      "date": "2025-08-13",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NL_253",
+      "latitude": 47.5619,
+      "longitude": -52.2447,
+      "date": "2025-08-14",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "outside_canadian_boundary"
+    },
+    {
+      "fire_id": "2025_NB_68822",
+      "latitude": 45.9494,
+      "longitude": -67.3772,
+      "date": "2025-08-22",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_68842",
+      "latitude": 45.6638,
+      "longitude": -67.0518,
+      "date": "2025-08-22",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_68962",
+      "latitude": 45.1806,
+      "longitude": -67.3097,
+      "date": "2025-08-25",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_69082",
+      "latitude": 47.8333,
+      "longitude": -64.6451,
+      "date": "2025-09-03",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_69282",
+      "latitude": 45.7895,
+      "longitude": -67.056,
+      "date": "2025-09-04",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_69442",
+      "latitude": 47.6408,
+      "longitude": -64.8633,
+      "date": "2025-09-09",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_69823",
+      "latitude": 47.4399,
+      "longitude": -64.954,
+      "date": "2025-09-18",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_69824",
+      "latitude": 45.1523,
+      "longitude": -67.0456,
+      "date": "2025-09-18",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_69869",
+      "latitude": 45.4491,
+      "longitude": -67.4816,
+      "date": "2025-09-20",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_69902",
+      "latitude": 45.627,
+      "longitude": -67.4428,
+      "date": "2025-09-22",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_69925",
+      "latitude": 47.5756,
+      "longitude": -64.9214,
+      "date": "2025-09-22",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_69982",
+      "latitude": 45.6673,
+      "longitude": -67.2727,
+      "date": "2025-09-24",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_ON_FOR_FIRE_023",
+      "latitude": 48.6946,
+      "longitude": -93.3186,
+      "date": "2025-09-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_QC_411",
+      "latitude": 45.77,
+      "longitude": -70.8433,
+      "date": "2025-10-01",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_70123",
+      "latitude": 45.8006,
+      "longitude": -67.1492,
+      "date": "2025-10-01",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_70104",
+      "latitude": 47.0074,
+      "longitude": -64.873,
+      "date": "2025-10-02",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_70262",
+      "latitude": 47.4472,
+      "longitude": -64.916,
+      "date": "2025-10-05",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_ON_FOR_FIRE_026",
+      "latitude": 48.6785,
+      "longitude": -93.2659,
+      "date": "2025-10-05",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_70302",
+      "latitude": 45.9451,
+      "longitude": -67.0875,
+      "date": "2025-10-06",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_70423",
+      "latitude": 47.5518,
+      "longitude": -64.9406,
+      "date": "2025-10-07",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_ON_FOR_FIRE_027",
+      "latitude": 48.6765,
+      "longitude": -93.3592,
+      "date": "2025-10-07",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_70502",
+      "latitude": 47.724,
+      "longitude": -64.7046,
+      "date": "2025-10-11",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_ON_FOR_FIRE_031",
+      "latitude": 48.8355,
+      "longitude": -94.4145,
+      "date": "2025-10-12",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_70662",
+      "latitude": 47.8597,
+      "longitude": -64.5524,
+      "date": "2025-10-19",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_70682",
+      "latitude": 47.8647,
+      "longitude": -64.6308,
+      "date": "2025-10-20",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_QC_545",
+      "latitude": 45.4978,
+      "longitude": -70.8911,
+      "date": "2025-10-23",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_QC_555",
+      "latitude": 45.7208,
+      "longitude": -70.8472,
+      "date": "2025-10-30",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_70803",
+      "latitude": 47.8257,
+      "longitude": -64.558,
+      "date": "2025-10-31",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_NB_70862",
+      "latitude": 47.5049,
+      "longitude": -64.9391,
+      "date": "2025-11-19",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_ON_FOR_FIRE_032",
+      "latitude": 48.7278,
+      "longitude": -93.319,
+      "date": "2025-11-19",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2025_BC_2025-K62338",
+      "latitude": 50.0171,
+      "longitude": -120.8916,
+      "date": "2026-03-17",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2026_AB_WWF-005-2026",
+      "latitude": 54.132,
+      "longitude": -115.3722,
+      "date": "2026-03-17",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2026_NB_2026005",
+      "latitude": 45.2282,
+      "longitude": -67.24,
+      "date": "2026-04-01",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026009",
+      "latitude": 45.306,
+      "longitude": -67.1013,
+      "date": "2026-04-01",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026010",
+      "latitude": 45.9595,
+      "longitude": -67.244,
+      "date": "2026-04-01",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026034",
+      "latitude": 45.9681,
+      "longitude": -67.1606,
+      "date": "2026-04-11",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026036",
+      "latitude": 46.0733,
+      "longitude": -67.6822,
+      "date": "2026-04-13",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2026_NB_2026038",
+      "latitude": 45.8273,
+      "longitude": -66.1631,
+      "date": "2026-04-13",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2026_NB_2026039",
+      "latitude": 45.4995,
+      "longitude": -65.9815,
+      "date": "2026-04-13",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2026_NB_2026040",
+      "latitude": 45.375,
+      "longitude": -67.2197,
+      "date": "2026-04-13",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2026_NB_2026041",
+      "latitude": 45.3043,
+      "longitude": -67.1013,
+      "date": "2026-04-13",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2026_NB_2026033",
+      "latitude": 45.1486,
+      "longitude": -67.1296,
+      "date": "2026-04-13",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2026_NB_2026037",
+      "latitude": 45.8273,
+      "longitude": -66.1631,
+      "date": "2026-04-13",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2026_NB_2026042",
+      "latitude": 45.3031,
+      "longitude": -67.1012,
+      "date": "2026-04-13",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2026_PC_2026FSJM1",
+      "latitude": 54.4402,
+      "longitude": -124.2568,
+      "date": "2026-04-13",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2026_PC_2026FSJM2",
+      "latitude": 54.4401,
+      "longitude": -124.2565,
+      "date": "2026-04-13",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2026_PC_2026FSJM3",
+      "latitude": 54.4402,
+      "longitude": -124.2565,
+      "date": "2026-04-13",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2026_PC_2026FSJM4",
+      "latitude": 54.4405,
+      "longitude": -124.2566,
+      "date": "2026-04-13",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2026_AB_LWF-006-2026",
+      "latitude": 55.0165,
+      "longitude": -112.5016,
+      "date": "2026-04-13",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2026_BC_2026-C40052",
+      "latitude": 51.4134,
+      "longitude": -121.979,
+      "date": "2026-04-14",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2026_AB_RWF-009-2026",
+      "latitude": 52.3279,
+      "longitude": -114.9371,
+      "date": "2026-04-14",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2026_BC_2026-C40041",
+      "latitude": 51.7046,
+      "longitude": -121.4045,
+      "date": "2026-04-14",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "date_not_in_predictor_partitions"
+    },
+    {
+      "fire_id": "2026_ON_FOR_FIRE_001",
+      "latitude": 48.8202,
+      "longitude": -94.5659,
+      "date": "2026-04-16",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026049",
+      "latitude": 45.9823,
+      "longitude": -67.182,
+      "date": "2026-04-18",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026053",
+      "latitude": 45.6618,
+      "longitude": -67.115,
+      "date": "2026-04-18",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026068",
+      "latitude": 45.7272,
+      "longitude": -67.0117,
+      "date": "2026-04-20",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026069",
+      "latitude": 47.5989,
+      "longitude": -64.9421,
+      "date": "2026-04-20",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_ON_FOR_FIRE_002",
+      "latitude": 48.6858,
+      "longitude": -93.2506,
+      "date": "2026-04-22",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026073",
+      "latitude": 47.7321,
+      "longitude": -64.6379,
+      "date": "2026-04-23",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026074",
+      "latitude": 47.8046,
+      "longitude": -64.7972,
+      "date": "2026-04-23",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026081",
+      "latitude": 47.6244,
+      "longitude": -64.8134,
+      "date": "2026-04-23",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026089",
+      "latitude": 45.9787,
+      "longitude": -67.4678,
+      "date": "2026-04-23",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NS_04-001-2026",
+      "latitude": 43.9183,
+      "longitude": -66.066,
+      "date": "2026-04-23",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026091",
+      "latitude": 47.5011,
+      "longitude": -64.9405,
+      "date": "2026-04-23",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026098",
+      "latitude": 47.737,
+      "longitude": -64.7269,
+      "date": "2026-04-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026101",
+      "latitude": 47.4002,
+      "longitude": -64.9559,
+      "date": "2026-04-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026103",
+      "latitude": 47.3447,
+      "longitude": -64.9789,
+      "date": "2026-04-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026111",
+      "latitude": 47.6719,
+      "longitude": -64.8496,
+      "date": "2026-04-27",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026115",
+      "latitude": 45.6819,
+      "longitude": -67.0316,
+      "date": "2026-04-27",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026121",
+      "latitude": 45.3768,
+      "longitude": -67.236,
+      "date": "2026-04-28",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026122",
+      "latitude": 47.3597,
+      "longitude": -64.9788,
+      "date": "2026-04-28",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026128",
+      "latitude": 45.1688,
+      "longitude": -67.0042,
+      "date": "2026-04-28",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026130",
+      "latitude": 45.5733,
+      "longitude": -67.3658,
+      "date": "2026-04-28",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026138",
+      "latitude": 47.7986,
+      "longitude": -64.6844,
+      "date": "2026-04-28",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NL_502",
+      "latitude": 47.9162,
+      "longitude": -59.0334,
+      "date": "2026-04-29",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026140",
+      "latitude": 47.7834,
+      "longitude": -64.6207,
+      "date": "2026-04-29",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_QC_69",
+      "latitude": 45.7547,
+      "longitude": -70.5906,
+      "date": "2026-04-29",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NL_504",
+      "latitude": 48.2829,
+      "longitude": -59.1652,
+      "date": "2026-04-30",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NL_506",
+      "latitude": 47.8989,
+      "longitude": -59.0591,
+      "date": "2026-05-02",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NS_16-001-2026",
+      "latitude": 46.0531,
+      "longitude": -61.1068,
+      "date": "2026-05-04",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NL_508",
+      "latitude": 49.0557,
+      "longitude": -58.3377,
+      "date": "2026-05-05",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026156",
+      "latitude": 47.7717,
+      "longitude": -64.9957,
+      "date": "2026-05-05",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026159",
+      "latitude": 47.6695,
+      "longitude": -64.8449,
+      "date": "2026-05-05",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026165",
+      "latitude": 45.2086,
+      "longitude": -67.0674,
+      "date": "2026-05-05",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026171",
+      "latitude": 45.8479,
+      "longitude": -67.4118,
+      "date": "2026-05-05",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026177",
+      "latitude": 47.9177,
+      "longitude": -64.5759,
+      "date": "2026-05-06",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026182",
+      "latitude": 47.462,
+      "longitude": -64.8955,
+      "date": "2026-05-09",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026187",
+      "latitude": 45.5891,
+      "longitude": -67.3319,
+      "date": "2026-05-11",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026204",
+      "latitude": 47.7953,
+      "longitude": -64.6102,
+      "date": "2026-05-15",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_ON_FOR_FIRE_006",
+      "latitude": 48.8096,
+      "longitude": -93.8696,
+      "date": "2026-05-16",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_ON_FOR_FIRE_007",
+      "latitude": 48.8318,
+      "longitude": -93.6465,
+      "date": "2026-05-16",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026211",
+      "latitude": 47.5719,
+      "longitude": -64.9767,
+      "date": "2026-05-16",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026221",
+      "latitude": 47.8219,
+      "longitude": -64.5965,
+      "date": "2026-05-17",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026223",
+      "latitude": 45.8558,
+      "longitude": -67.025,
+      "date": "2026-05-17",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NL_513",
+      "latitude": 47.9058,
+      "longitude": -59.007,
+      "date": "2026-05-20",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_QC_160",
+      "latitude": 46.8033,
+      "longitude": -69.9264,
+      "date": "2026-05-24",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NL_514",
+      "latitude": 47.9059,
+      "longitude": -59.0672,
+      "date": "2026-05-25",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NS_02-003-2026",
+      "latitude": 43.8163,
+      "longitude": -64.9219,
+      "date": "2026-05-25",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NS_04-003-2026",
+      "latitude": 43.8768,
+      "longitude": -66.1152,
+      "date": "2026-05-25",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NL_515",
+      "latitude": 49.1086,
+      "longitude": -58.0823,
+      "date": "2026-06-03",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026283",
+      "latitude": 47.4187,
+      "longitude": -64.9691,
+      "date": "2026-06-05",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026290",
+      "latitude": 45.7119,
+      "longitude": -67.0533,
+      "date": "2026-06-09",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NS_04-005-2026",
+      "latitude": 43.84,
+      "longitude": -66.09,
+      "date": "2026-06-10",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_ON_FOR_FIRE_016",
+      "latitude": 48.8257,
+      "longitude": -93.0895,
+      "date": "2026-07-02",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_ON_FOR_FIRE_031",
+      "latitude": 48.8006,
+      "longitude": -93.0396,
+      "date": "2026-07-09",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_ON_FOR_FIRE_032",
+      "latitude": 48.8893,
+      "longitude": -93.0129,
+      "date": "2026-07-10",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026310",
+      "latitude": 45.5524,
+      "longitude": -67.0694,
+      "date": "2026-07-16",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026311",
+      "latitude": 45.6397,
+      "longitude": -67.1146,
+      "date": "2026-07-16",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NS_09-013-2026",
+      "latitude": 44.9018,
+      "longitude": -62.7207,
+      "date": "2026-07-16",
+      "is_large": 0,
+      "became_large": 1,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_ON_FOR_FIRE_040",
+      "latitude": 48.7309,
+      "longitude": -93.1828,
+      "date": "2026-07-17",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026316",
+      "latitude": 45.5252,
+      "longitude": -67.0464,
+      "date": "2026-07-18",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_BC_2026-V10884",
+      "latitude": 48.9956,
+      "longitude": -121.0272,
+      "date": "2026-07-22",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "outside_canadian_boundary"
+    },
+    {
+      "fire_id": "2026_BC_2026-V10885",
+      "latitude": 48.9993,
+      "longitude": -121.0203,
+      "date": "2026-07-22",
+      "is_large": 0,
+      "became_large": 1,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_ON_FOR_FIRE_046",
+      "latitude": 48.8144,
+      "longitude": -93.6723,
+      "date": "2026-07-22",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_ON_FOR_FIRE_047",
+      "latitude": 48.8392,
+      "longitude": -93.1607,
+      "date": "2026-07-25",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026322",
+      "latitude": 45.8644,
+      "longitude": -67.4204,
+      "date": "2026-07-27",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026323",
+      "latitude": 45.8673,
+      "longitude": -67.6103,
+      "date": "2026-07-27",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026330",
+      "latitude": 45.219,
+      "longitude": -67.3472,
+      "date": "2026-08-06",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026331",
+      "latitude": 45.8428,
+      "longitude": -67.3862,
+      "date": "2026-08-06",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026334",
+      "latitude": 45.4147,
+      "longitude": -67.0321,
+      "date": "2026-08-10",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026343",
+      "latitude": 47.8254,
+      "longitude": -64.6391,
+      "date": "2026-08-17",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_BC_2026-N71947",
+      "latitude": 48.998,
+      "longitude": -116.7228,
+      "date": "2026-08-26",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    },
+    {
+      "fire_id": "2026_NB_2026349",
+      "latitude": 45.7579,
+      "longitude": -67.7782,
+      "date": "2026-08-28",
+      "is_large": 0,
+      "became_large": 0,
+      "exclusion_reason": "containing_cell_not_in_retained_grid"
+    }
+  ],
+  "aggregation": "Maximum became_large across first-small fires sharing the same date and containing grid cell",
+  "omitted_predictors": [
+    "14_day_fire_size",
+    "2_year_14_day_fire_size"
+  ],
+  "missing_predictors": {
+    "MIN_ELEV": 0,
+    "MAX_ELEV": 0,
+    "landcover": 0,
+    "hurs": 0,
+    "pr": 0,
+    "sfcWind": 0,
+    "tas": 0,
+    "30_day_pr": 0
+  },
+  "partitions": {
+    "training": {
+      "window_start": "2020-09-01",
+      "window_end": "2024-08-30",
+      "start": "2020-09-02",
+      "end": "2024-08-30",
+      "days": 898,
+      "rows": 17437,
+      "positive_targets": 1239,
+      "missing_targets": 0
+    },
+    "validation": {
+      "window_start": "2024-08-31",
+      "window_end": "2025-08-31",
+      "start": "2024-08-31",
+      "end": "2025-08-31",
+      "days": 279,
+      "rows": 4207,
+      "positive_targets": 292,
+      "missing_targets": 0
+    },
+    "test": {
+      "window_start": "2025-09-01",
+      "window_end": "2026-08-31",
+      "start": "2025-09-01",
+      "end": "2026-08-31",
+      "days": 275,
+      "rows": 4663,
+      "positive_targets": 294,
+      "missing_targets": 0
+    }
+  },
+  "merged_netcdf": {
+    "file": "merged.nc",
+    "dimensions": {
+      "observation": 26307
+    },
+    "partition_variable": "partition(observation)",
+    "csv_date_coordinate": "time(observation)"
+  },
+  "variable_selection": {
+    "method": "Descending training IV; reject when absolute Pearson correlation with an earlier retained predictor exceeds threshold",
+    "correlation_threshold": 0.7,
+    "correlation_data": "Raw training numerical predictors; nominal predictors exempt",
+    "nominal_predictors": [
+      "landcover"
+    ],
+    "selected_predictors": [
+      "landcover",
+      "tas",
+      "MIN_ELEV",
+      "hurs",
+      "MAX_ELEV",
+      "30_day_pr",
+      "sfcWind",
+      "pr"
+    ],
+    "dropped_predictors": [
+      "7_day_min_avg_tas",
+      "MEAN_ELEV",
+      "ELEVDIFF"
+    ],
+    "fit_partition": "training",
+    "source_clean_dir": "C:\\Users\\LM10f\\Desktop\\haive-12-wild-fire-predictor\\data\\clean\\ciffc",
+    "value_representation": "Original cleaned values; no WoE transform or further imputation"
+  }
+}

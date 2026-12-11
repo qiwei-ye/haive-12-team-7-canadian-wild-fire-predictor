@@ -1,12 +1,15 @@
 """Training-only predictor binning and an L2 logistic regression baseline.
 
 Bin: .venv/Scripts/python.exe -m src.baseline
+CIFFC bins: .venv/Scripts/python.exe -m src.baseline --source ciffc
 Fit: .venv/Scripts/python.exe -m src.baseline --fit
+CIFFC fit: .venv/Scripts/python.exe -m src.baseline --fit --source ciffc
 
 Numerical predictors use exactly five OptBinning intervals. Categorical
 predictors keep one bin per observed training category. Regression uses selected
-data/inputs/cwfis predictors and the
-existing WoE values, with five-fold stratified CV to select C. Bins and prior
+data/inputs/<source> predictors and fixed training bins, with five-fold
+stratified CV to select C. CIFFC uses configured training-count smoothing for
+finite model WoE while empirical binning reports remain unchanged. Bins and prior
 variable selection are fixed, so CV is conditional on full-training preprocessing.
 SHAP feature importance explains fitted probabilities using the same sampled
 training rows and background as the tree models; heldout rows are excluded.
@@ -36,36 +39,72 @@ from .data_merge import partition_dates
 LOGGER = logging.getLogger(__name__)
 
 
-def predictor_types():
+def preparation_paths(source="cwfis"):
+    """Resolve preparation defaults without changing the existing model defaults."""
+    if source == "cwfis":
+        return {"clean": config.CLEAN_DATA_DIR, "inputs": config.INPUT_DATA_DIR,
+                "binning": config.BINNING_OUTPUT_PATH, "selection": config.VARIABLE_SELECTION_OUTPUT_PATH}
+    if source == "ciffc":
+        return {"clean": config.CIFFC_CLEAN_DATA_DIR, "inputs": config.CIFFC_INPUT_DATA_DIR,
+                "binning": config.CIFFC_OUTPUTS_DIR / config.BINNING_OUTPUT_PATH.name,
+                "selection": config.CIFFC_OUTPUTS_DIR / config.VARIABLE_SELECTION_OUTPUT_PATH.name}
+    raise ValueError(f"Unknown preparation source: {source}")
+
+
+def predictor_types(source="cwfis"):
     """Derive the predictor list from the existing merge configuration."""
+    if source not in ("cwfis", "ciffc"):
+        raise ValueError(f"Unknown preparation source: {source}")
     names = (
         *(name for fields in config.MERGE_STATIC_PREDICTORS.values() for name in fields),
         *config.CLIMATE_VARIABLES,
         *config.ROLLING_WEATHER_FEATURES,
-        *config.ROLLING_FIRE_FEATURES,
+        *(config.ROLLING_FIRE_FEATURES if source == "cwfis" else ()),
     )
     return {name: "categorical" if name in config.BINNING_CATEGORICAL_PREDICTORS else "numerical"
             for name in names}
 
 
-def load_training_data(input_path=None):
-    """Select training times before reading any predictor or target values."""
-    path = Path(input_path) if input_path is not None else config.CLEAN_DATA_DIR / config.CLEAN_MERGED_FILENAME
-    target_name = config.FIRE_OUTPUT_COLUMNS[-1]
-    names = [*predictor_types(), target_name]
+def load_training_data(input_path=None, source="cwfis"):
+    """Select training times/observations before reading predictor or target values."""
+    path = Path(input_path) if input_path is not None else preparation_paths(source)["clean"] / config.CLEAN_MERGED_FILENAME
+    target_name = config.FIRE_EVENT_COLUMNS[-1] if source == "ciffc" else config.FIRE_OUTPUT_COLUMNS[-1]
+    types = predictor_types(source)
+    names = [*types, target_name]
     if not path.is_file():
         raise FileNotFoundError(f"Clean merged data is missing: {path}; run the merge stage first")
-    with xr.open_dataset(path) as source:
-        if "partition" not in source or source.partition.dims != ("time",):
+    with xr.open_dataset(path) as dataset:
+        if source == "ciffc":
+            if "partition" not in dataset or dataset.partition.dims != ("observation",):
+                raise ValueError("CIFFC merged data must contain partition(observation)")
+            missing = set(names) - set(dataset.data_vars)
+            if missing:
+                raise ValueError(f"Merged data is missing predictors/target: {sorted(missing)}")
+            positions = np.flatnonzero(dataset.partition.values == "training")
+            training = dataset[names].isel(observation=positions)
+            dates = pd.DatetimeIndex(training.time.values)
+            if dates.empty or dates.hasnans or not dates.isin(partition_dates()["training"]).all():
+                raise ValueError("Training dates do not match the configured chronological training partition")
+            if pd.MultiIndex.from_arrays([dates, training.cell.values]).has_duplicates:
+                raise ValueError("CIFFC training cell-days must be unique")
+            if any(training[name].dims != ("observation",) for name in names):
+                raise ValueError("CIFFC predictors and target must use observation dimensions")
+            frame = pd.DataFrame({name: training[name].values for name in names})
+            metadata = {"fit_partition": "training", "training_start": dates.min().date().isoformat(),
+                        "training_end": dates.max().date().isoformat(), "training_days": dates.nunique(),
+                        "training_rows": len(frame), "target": target_name}
+            units = {name: training[name].attrs.get("units", "1") for name in types}
+            return frame, metadata, units
+        if "partition" not in dataset or dataset.partition.dims != ("time",):
             raise ValueError("Merged data must contain partition(time)")
-        missing = set(names) - set(source.data_vars)
+        missing = set(names) - set(dataset.data_vars)
         if missing:
             raise ValueError(f"Merged data is missing predictors/target: {sorted(missing)}")
-        positions = np.flatnonzero(source.partition.values == "training")
-        dates = pd.DatetimeIndex(source.time.values[positions])
+        positions = np.flatnonzero(dataset.partition.values == "training")
+        dates = pd.DatetimeIndex(dataset.time.values[positions])
         if not dates.equals(partition_dates()["training"]):
             raise ValueError("Training dates do not match the configured chronological training partition")
-        training = source[names].isel(time=positions)
+        training = dataset[names].isel(time=positions)
         target = training[target_name]
         if target.dims != ("time", "cell"):
             raise ValueError(f"Expected {target_name}(time, cell)")
@@ -76,7 +115,7 @@ def load_training_data(input_path=None):
             "training_end": dates[-1].date().isoformat(), "training_days": len(dates),
             "training_rows": len(frame), "target": target_name,
         }
-        units = {name: training[name].attrs.get("units", "1") for name in predictor_types()}
+        units = {name: training[name].attrs.get("units", "1") for name in types}
     return frame, metadata, units
 
 
@@ -84,7 +123,7 @@ def fit_variable(name, values, target, variable_type):
     """Build one predictor's bins, counts, empirical WoE, and IV.
 
     WoE = log(non-event distribution / event distribution), with target 1
-    denoting a large fire. No smoothing or artificial observations are added.
+    denoting the configured event. No smoothing or artificial observations are added.
     A populated bin with no events/non-events has +inf/-inf WoE and infinite IV.
     Missing observations, when present, have their own additional bin.
     """
@@ -165,18 +204,20 @@ def fit_variable(name, values, target, variable_type):
     return result
 
 
-def run_binning(input_path=None, output_path=None):
+def run_binning(input_path=None, output_path=None, source="cwfis"):
     """Fit on all training rows and write the bin documentation atomically."""
-    destination = Path(output_path) if output_path is not None else config.BINNING_OUTPUT_PATH
+    defaults = preparation_paths(source)
+    input_path = Path(input_path) if input_path is not None else defaults["clean"] / config.CLEAN_MERGED_FILENAME
+    destination = Path(output_path) if output_path is not None else defaults["binning"]
     if any(destination.resolve().is_relative_to(path.resolve()) for path in
-           (config.RAW_DATA_DIR, config.PROCESSED_DATA_DIR, config.CLEAN_DATA_DIR)):
+           (config.RAW_DATA_DIR, config.PROCESSED_DATA_DIR, config.CLEAN_DATA_DIR.parent)) or destination.resolve() == input_path.resolve():
         raise ValueError("Binning output must be separate from raw, processed, and cleaned data")
-    training, metadata, units = load_training_data(input_path)
+    training, metadata, units = load_training_data(input_path, source=source)
     target = training[metadata["target"]].to_numpy()
-    LOGGER.info("Fitting bins on %s training rows (%s to %s; %s large-fire targets)",
+    LOGGER.info("Fitting bins on %s training rows (%s to %s; %s positive targets)",
                 len(training), metadata["training_start"], metadata["training_end"], int(target.sum()))
     tables = []
-    for name, variable_type in predictor_types().items():
+    for name, variable_type in predictor_types(source).items():
         table = fit_variable(name, training[name].to_numpy(), target, variable_type)
         table["units"] = units[name]
         tables.append(table)
@@ -197,33 +238,59 @@ def run_binning(input_path=None, output_path=None):
     return result
 
 
-def load_model_partition(input_path, partition):
+def load_model_partition(input_path, partition, source="cwfis"):
     """Read one selected-input partition, keeping metadata out of predictors."""
-    target_name = config.FIRE_OUTPUT_COLUMNS[-1]
-    with xr.open_dataset(input_path) as source:
-        if "partition" not in source or source.partition.dims != ("time",):
-            raise ValueError("Model inputs must contain partition(time)")
-        names = [name for name in source.data_vars if name in predictor_types()]
-        if not names or set(source.data_vars) != {*names, target_name, "partition"}:
+    target_name = config.FIRE_EVENT_COLUMNS[-1] if source == "ciffc" else config.FIRE_OUTPUT_COLUMNS[-1]
+    dimension = "observation" if source == "ciffc" else "time"
+    with xr.open_dataset(input_path) as dataset:
+        if "partition" not in dataset or dataset.partition.dims != (dimension,):
+            raise ValueError(f"Model inputs must contain partition({dimension})")
+        names = [name for name in dataset.data_vars if name in predictor_types(source)]
+        if not names or set(dataset.data_vars) != {*names, target_name, "partition"}:
             raise ValueError("Model input schema must contain selected predictors, target, and partition")
-        if "selected_predictors" in source.attrs and set(json.loads(source.attrs["selected_predictors"])) != set(names):
+        if "selected_predictors" in dataset.attrs and set(json.loads(dataset.attrs["selected_predictors"])) != set(names):
             raise ValueError("Model inputs disagree with their selected-predictor metadata")
-        positions = np.flatnonzero(source.partition.values == partition)
-        dates = pd.DatetimeIndex(source.time.values[positions])
-        if not dates.equals(partition_dates()[partition]):
+        positions = np.flatnonzero(dataset.partition.values == partition)
+        dates = pd.DatetimeIndex(dataset.time.values[positions])
+        expected = partition_dates()[partition]
+        valid_dates = dates.isin(expected).all() if source == 'ciffc' else dates.equals(expected)
+        if dates.empty or dates.hasnans or not valid_dates:
             raise ValueError(f"Model input dates differ from the configured {partition} partition")
-        subset = source[names + [target_name]].isel(time=positions)
+        subset = dataset[names + [target_name]].isel({dimension: positions})
         target = subset[target_name]
-        if target.dims != ("time", "cell"):
-            raise ValueError(f"Expected {target_name}(time, cell)")
-        frame = pd.DataFrame({name: subset[name].broadcast_like(target).transpose("time", "cell")
+        dimensions = ("observation",) if source == "ciffc" else ("time", "cell")
+        if target.dims != dimensions:
+            raise ValueError(f"Expected {target_name}{dimensions}")
+        if source == "ciffc" and pd.MultiIndex.from_arrays([dates, subset.cell.values]).has_duplicates:
+            raise ValueError("CIFFC model cell-days must be unique")
+        frame = pd.DataFrame({name: subset[name].broadcast_like(target).transpose(*dimensions)
                               .values.reshape(-1) for name in names})
         y = target.values.reshape(-1)
         if not np.isin(y, [0, 1]).all():
             raise ValueError(f"{partition} target must contain only 0 and 1 without missing values")
-        metadata = {"start": dates[0].date().isoformat(), "end": dates[-1].date().isoformat(),
-                    "days": len(dates), "rows": len(y), "events": int(y.sum())}
+        metadata = {"start": dates.min().date().isoformat(), "end": dates.max().date().isoformat(),
+                    "days": dates.nunique(), "rows": len(y), "events": int(y.sum())}
     return frame, y, metadata
+
+
+def model_woe(bins, smoothing):
+    """Derive finite model encoding from fixed training counts, without changing bins/IV."""
+    if not np.isfinite(smoothing) or smoothing < 0:
+        raise ValueError("WoE smoothing must be finite and nonnegative")
+    result = bins.copy()
+    result["empirical_woe"] = result.woe
+    if 'woe_status' in result:
+        result['empirical_woe_status'] = result.woe_status
+    result["smoothing_per_class"] = smoothing
+    if smoothing:
+        for _, table in result.groupby("variable", sort=False):
+            if (table['count'] <= 0).any() or (table[['non_event', 'event']] < 0).any().any():
+                raise ValueError("Model smoothing requires populated bins with nonnegative training counts")
+            non_event = table.non_event + smoothing
+            event = table.event + smoothing
+            result.loc[table.index, 'woe'] = np.log((non_event / non_event.sum()) / (event / event.sum()))
+    result['woe_status'] = np.where(np.isfinite(result.woe), 'finite', 'non_finite')
+    return result
 
 
 def transform_woe(frame, bins):
@@ -357,7 +424,7 @@ def save_roc(performance, curves, title, output_path):
 
 
 def export_ranking_plots(input_path, probability_path, model_name, output_dir=None):
-    """Plot daily maximum probabilities and event scores on a logarithmic axis."""
+    """Plot daily maximum, median and 75th percentile with event scores on log axes."""
     from matplotlib import dates as mdates
     from matplotlib.figure import Figure
     from matplotlib.backends.backend_agg import FigureCanvasAgg
@@ -386,7 +453,9 @@ def export_ranking_plots(input_path, probability_path, model_name, output_dir=No
             or not np.isin(outcomes, [0, 1]).all()):
         raise ValueError("Ranking plots require finite probabilities in [0, 1] and binary outcomes")
     season_year = dates.year - (dates.month < 9)
-    displayed = np.r_[probabilities.max(axis=1), probabilities[outcomes == 1]]
+    daily_median = np.median(probabilities, axis=1)
+    daily_percentile_75 = np.percentile(probabilities, 75, axis=1)
+    displayed = np.r_[probabilities.max(axis=1), daily_median, daily_percentile_75, probabilities[outcomes == 1]]
     positive = displayed[displayed > 0]
     # Shared limits for the current models; expand downward if new scores need it.
     lower = min(1e-7, float(positive.min())) if len(positive) else 1e-7
@@ -399,6 +468,8 @@ def export_ranking_plots(input_path, probability_path, model_name, output_dir=No
         observed_dates = dates[selected]
         calendar = pd.date_range(start, end, freq="D")
         maxima = pd.Series(probabilities[selected].max(axis=1), index=observed_dates).reindex(calendar)
+        medians = pd.Series(daily_median[selected], index=observed_dates).reindex(calendar)
+        percentiles_75 = pd.Series(daily_percentile_75[selected], index=observed_dates).reindex(calendar)
         event_day, event_cell = np.nonzero(outcomes[selected] == 1)
         event_probabilities = probabilities[selected][event_day, event_cell]
         figure = Figure(figsize=(14, 5), layout="constrained")
@@ -406,6 +477,10 @@ def export_ranking_plots(input_path, probability_path, model_name, output_dir=No
         axis = figure.subplots()
         axis.plot(calendar, maxima.to_numpy(), linestyle="-", linewidth=1.5, color="tab:blue",
                   label="Daily maximum probability (all cells)")
+        axis.plot(calendar, medians.to_numpy(), linestyle="--", linewidth=1.5, color="tab:green",
+                  label="Daily median probability (all cells)")
+        axis.plot(calendar, percentiles_75.to_numpy(), linestyle="--", linewidth=1.5, color="tab:purple",
+                  label="Daily 75th-percentile probability (all cells)")
         axis.scatter(observed_dates[event_day], event_probabilities, s=18, alpha=.7,
                      color="tab:red", edgecolors="none", zorder=3,
                      label=f"Observed large-fire cell-days (n={len(event_probabilities):,})")
@@ -425,8 +500,11 @@ def export_ranking_plots(input_path, probability_path, model_name, output_dir=No
             f"{len(observed_dates):,}/{len(calendar):,} dates available; omitted dates remain gaps. "
             "Training probabilities are in-sample; validation/test are held out."
             + (f" Zero probabilities not shown: {int((maxima == 0).sum())} daily maxima, "
+               f"{int((medians == 0).sum())} daily medians, "
+               f"{int((percentiles_75 == 0).sum())} daily 75th percentiles, "
                f"{int((event_probabilities == 0).sum())} events."
-               if (maxima == 0).any() or (event_probabilities == 0).any() else ""), fontsize=9)
+               if (maxima == 0).any() or (medians == 0).any() or (percentiles_75 == 0).any()
+               or (event_probabilities == 0).any() else ""), fontsize=9)
         path = output_dir / f"{model_name}_ranking_{year}_{year + 1}.png"
         temporary = path.with_suffix(".partial.png")
         try:
@@ -517,15 +595,17 @@ def refresh_evaluation(model_name, input_path=None, output_dir=None):
     return performance
 
 
-def run_classifier(input_path=None, binning_path=None, output_dir=None):
+def run_classifier(input_path=None, binning_path=None, output_dir=None, source="cwfis", full_input_path=None):
     """Fit selected WoE predictors; export evaluation, probabilities, and SHAP importance."""
-    input_path = Path(input_path) if input_path is not None else config.INPUT_DATA_DIR / config.CLEAN_MERGED_FILENAME
-    binning_path = Path(binning_path) if binning_path is not None else config.BINNING_OUTPUT_PATH
-    output_dir = Path(output_dir) if output_dir is not None else config.BASELINE_OUTPUTS_DIR
+    defaults = preparation_paths(source)
+    input_path = Path(input_path) if input_path is not None else defaults['inputs'] / config.CLEAN_MERGED_FILENAME
+    binning_path = Path(binning_path) if binning_path is not None else defaults['binning']
+    output_dir = Path(output_dir) if output_dir is not None else (
+        config.CIFFC_BASELINE_OUTPUTS_DIR if source == 'ciffc' else config.BASELINE_OUTPUTS_DIR)
     if any(output_dir.resolve().is_relative_to(path.resolve()) for path in
-           (config.RAW_DATA_DIR, config.PROCESSED_DATA_DIR, config.CLEAN_DATA_DIR, config.INPUT_DATA_DIR)):
+           (config.RAW_DATA_DIR, config.PROCESSED_DATA_DIR, config.DATA_DIR / 'clean', config.DATA_DIR / 'inputs')):
         raise ValueError("Baseline outputs must be separate from source data directories")
-    training, y_train, coverage = load_model_partition(input_path, "training")
+    training, y_train, coverage = load_model_partition(input_path, "training", source=source)
     names = training.columns.tolist()
     bins = pd.read_csv(binning_path, float_precision="round_trip")
     fit_metadata = {"fit_partition": "training", **{f"training_{name}": value for name, value in coverage.items()}}
@@ -536,66 +616,79 @@ def run_classifier(input_path=None, binning_path=None, output_dir=None):
     for name, value in fit_metadata.items():
         if name not in bins or not selected_bins[name].eq(value).all():
             raise ValueError(f"Existing WoE fit metadata differs from training inputs: {name}")
+    target_name = config.FIRE_EVENT_COLUMNS[-1] if source == 'ciffc' else config.FIRE_OUTPUT_COLUMNS[-1]
+    if 'target' in selected_bins and not selected_bins.target.eq(target_name).all():
+        raise ValueError('Existing WoE target differs from model inputs')
     for name in names:
         table = selected_bins.loc[selected_bins.variable.eq(name)]
         if table["count"].sum() != len(y_train) or table.event.sum() != y_train.sum():
             raise ValueError(f"Existing bin counts differ from training inputs: {name}")
+    bins = model_woe(selected_bins, config.BASELINE_WOE_SMOOTHING[source])
     x_train = transform_woe(training, bins)
     del training
     model, cv = fit_logistic_regression(x_train, y_train)
     coefficients, performance = evaluate_classifier(
-        model, cv, names, input_path, bins, output_dir, training_data=(x_train, y_train, coverage))
+        model, cv, names, input_path, bins, output_dir, training_data=(x_train, y_train, coverage),
+        source=source, full_input_path=full_input_path)
     return model, coefficients, performance
 
 
 def export_probabilities(input_path, partition_probabilities, output_path, metadata,
-                         title="WoE L2 logistic regression fitted cell-day probabilities", model_name="baseline"):
+                         title="WoE L2 logistic regression fitted cell-day probabilities", model_name="baseline",
+                         source_name="cwfis", ranking=True):
     """Save fitted probabilities on the grid without predictors or decisions."""
     output_path = Path(output_path)
     if any(output_path.resolve().is_relative_to(path.resolve()) for path in
-           (config.RAW_DATA_DIR, config.PROCESSED_DATA_DIR, config.CLEAN_DATA_DIR, config.INPUT_DATA_DIR)):
+           (config.RAW_DATA_DIR, config.PROCESSED_DATA_DIR, config.DATA_DIR / 'clean', config.DATA_DIR / 'inputs')):
         raise ValueError("Baseline outputs must be separate from source data directories")
     with xr.open_dataset(input_path) as source:
         labels = source.partition.values
         if set(labels) != set(partition_probabilities):
             raise ValueError("Probability partitions must match the input partitions")
-        values = np.empty((source.sizes["time"], source.sizes["cell"]), dtype=np.float64)
+        sparse = source.partition.dims == ('observation',)
+        dimensions = ('observation',) if sparse else ('time', 'cell')
+        values = np.empty(tuple(source.sizes[name] for name in dimensions), dtype=np.float64)
         for partition, probabilities in partition_probabilities.items():
             positions = np.flatnonzero(labels == partition)
             probabilities = np.asarray(probabilities, dtype=np.float64)
-            if probabilities.shape != (len(positions) * source.sizes["cell"],):
+            if probabilities.shape != (len(positions) * (1 if sparse else source.sizes["cell"]),):
                 raise ValueError(f"Probability count differs from input cell-days: {partition}")
             if not np.isfinite(probabilities).all() or ((probabilities < 0) | (probabilities > 1)).any():
                 raise ValueError(f"Probabilities must be finite and between 0 and 1: {partition}")
-            values[positions] = probabilities.reshape(len(positions), source.sizes["cell"])
+            values[positions] = probabilities if sparse else probabilities.reshape(len(positions), source.sizes["cell"])
         coordinates = {name: source.coords[name].load().copy(deep=True)
-                       for name in ("time", "cell", "lat", "lon") if name in source.coords}
+                       for name in ("observation", "time", "cell", "lat", "lon") if name in source.coords}
         attributes = {name: source.attrs[name] for name in
                       ("crs", "latitude_resolution_degrees", "longitude_resolution_degrees", "time_sampling")
                       if name in source.attrs}
+        probability_name = 'became_large_probability' if source_name == 'ciffc' else 'large_fire_probability'
+        definition = (source.attrs.get('target_definition', '') if source_name == 'ciffc' else
+                      f"Probability of {config.FIRE_OUTPUT_COLUMNS[-1]}=1; large fire area >= {config.LARGE_FIRE_THRESHOLD_HA} ha")
         dataset = xr.Dataset(
-            {"large_fire_probability": (("time", "cell"), values),
-             "partition": ("time", labels, dict(source.partition.attrs))},
+            {probability_name: (dimensions, values),
+             "partition": (source.partition.dims, labels, dict(source.partition.attrs))},
             coords=coordinates,
             attrs={**attributes, **metadata,
                    "title": title,
                    "training_predictions": "In-sample probabilities from the final full-training model; not out-of-fold",
                    "heldout_predictions": "Validation and test probabilities from the same training-fitted model",
-                   "probability_definition": f"Probability of {config.FIRE_OUTPUT_COLUMNS[-1]}=1; large fire area >= {config.LARGE_FIRE_THRESHOLD_HA} ha"})
-    dataset.large_fire_probability.attrs = {
-        "long_name": "Fitted probability of a large fire in this cell-day",
+                   "probability_definition": definition})
+    dataset[probability_name].attrs = {
+        "long_name": ('Probability of later large growth given a first-small fire cell-day' if source_name == 'ciffc'
+                      else "Fitted probability of a large fire in this cell-day"),
         "units": "1", "valid_min": 0., "valid_max": 1.}
     output_path.parent.mkdir(parents=True, exist_ok=True)
     temporary = output_path.with_suffix(".partial.nc")
     try:
         dataset.to_netcdf(temporary, engine="netcdf4", encoding={
-            "large_fire_probability": {"dtype": "float64", "zlib": True, "complevel": 4}})
+            probability_name: {"dtype": "float64", "zlib": True, "complevel": 4}})
         temporary.replace(output_path)
     finally:
         dataset.close()
         temporary.unlink(missing_ok=True)
     LOGGER.info("Saved fitted cell-day probabilities to %s", output_path)
-    export_ranking_plots(input_path, output_path, model_name, output_path.parent)
+    if ranking and source_name == 'cwfis':
+        export_ranking_plots(input_path, output_path, model_name, output_path.parent)
     return output_path
 
 
@@ -668,7 +761,8 @@ def export_shap(model, features, names, output_dir, metadata):
     report.insert(0, "rank", np.arange(1, len(report) + 1))
     for name, value in {**metadata, "model": "baseline", "explainer": "ExactExplainer",
                         "shap_version": shap.__version__, "shap_units": "probability",
-                        "explained_output": "large_fire_probability", "feature_perturbation": "interventional",
+                        "explained_output": ('became_large_probability' if metadata.get('target') == config.FIRE_EVENT_COLUMNS[-1]
+                                             else "large_fire_probability"), "feature_perturbation": "interventional",
                         "background_partition": "training", "explained_partition": "training",
                         "available_training_rows": len(features), "background_rows": len(background),
                         "explained_rows": len(sample), "sample_random_seed": config.RANDOM_SEED,
@@ -710,14 +804,15 @@ def export_shap(model, features, names, output_dir, metadata):
     return report
 
 
-def evaluate_classifier(model, cv, names, input_path, bins, output_dir, training_data=None):
+def evaluate_classifier(model, cv, names, input_path, bins, output_dir, training_data=None,
+                        source="cwfis", full_input_path=None):
     """Evaluate probabilities in all partitions and export model summaries."""
     output_dir = Path(output_dir)
     if any(output_dir.resolve().is_relative_to(path.resolve()) for path in
-           (config.RAW_DATA_DIR, config.PROCESSED_DATA_DIR, config.CLEAN_DATA_DIR, config.INPUT_DATA_DIR)):
+           (config.RAW_DATA_DIR, config.PROCESSED_DATA_DIR, config.DATA_DIR / 'clean', config.DATA_DIR / 'inputs')):
         raise ValueError("Baseline outputs must be separate from source data directories")
     if training_data is None:
-        training, y_train, coverage = load_model_partition(input_path, "training")
+        training, y_train, coverage = load_model_partition(input_path, "training", source=source)
         if training.columns.tolist() != names:
             raise ValueError("Predictor order differs from fitted coefficients")
         x_train = transform_woe(training, bins)
@@ -728,8 +823,11 @@ def evaluate_classifier(model, cv, names, input_path, bins, output_dir, training
         training_probabilities = model.predict_proba(x_train)[:, 1]
     fit_metadata = {"fit_partition": "training", **{f"training_{name}": value for name, value in coverage.items()}}
     best = cv.loc[cv.C.eq(model.C)].iloc[0]
-    common = {"C": model.C, "inverse_C": 1 / model.C, "penalty": "l2", "encoding": "existing_training_woe",
-              "target": config.FIRE_OUTPUT_COLUMNS[-1],
+    common = {"C": model.C, "inverse_C": 1 / model.C, "penalty": "l2",
+              "encoding": 'smoothed_fixed_training_bins' if config.BASELINE_WOE_SMOOTHING[source] else "existing_training_woe",
+              "source": source,
+              "target": config.FIRE_EVENT_COLUMNS[-1] if source == 'ciffc' else config.FIRE_OUTPUT_COLUMNS[-1],
+              "woe_smoothing_per_class": config.BASELINE_WOE_SMOOTHING[source],
               "cv_folds": config.BASELINE_CV_FOLDS, "random_seed": config.RANDOM_SEED,
               "cv_mean_roc_auc": best.mean_roc_auc, "cv_std_roc_auc": best.std_roc_auc,
               "cv_scope": "Shuffled stratified training rows; fixed full-training binning and variable selection",
@@ -744,7 +842,7 @@ def evaluate_classifier(model, cv, names, input_path, bins, output_dir, training
         if partition == "training":
             y, metadata, probabilities = y_train, coverage, training_probabilities
         else:
-            frame, y, metadata = load_model_partition(input_path, partition)
+            frame, y, metadata = load_model_partition(input_path, partition, source=source)
             if frame.columns.tolist() != names:
                 raise ValueError(f"Predictor order differs in {partition}")
             x = transform_woe(frame, bins)
@@ -764,9 +862,15 @@ def evaluate_classifier(model, cv, names, input_path, bins, output_dir, training
     performance = pd.DataFrame(performance)
     output_dir.mkdir(parents=True, exist_ok=True)
     export_probabilities(input_path, partition_probabilities,
-                         output_dir / config.BASELINE_PROBABILITIES_PATH.name, common)
+                         output_dir / config.BASELINE_PROBABILITIES_PATH.name, common,
+                         source_name=source, ranking=(source == 'cwfis'))
+    if source == 'ciffc':
+        from .baseline_ciffc import export_full_grid, export_ranking_plots as ciffc_ranking
+        full_path = export_full_grid(model, names, bins, input_path, output_dir, common, full_input_path)
+        ciffc_ranking(full_path, input_path, output_dir)
     for frame, filename in ((coefficients, config.BASELINE_COEFFICIENTS_PATH.name),
-                            (performance, config.BASELINE_PERFORMANCE_PATH.name)):
+                            (performance, config.BASELINE_PERFORMANCE_PATH.name),
+                            (bins, config.BASELINE_WOE_FILENAME)):
         path = output_dir / filename
         temporary = path.with_suffix(".partial.csv")
         try:
@@ -786,17 +890,19 @@ def evaluate_classifier(model, cv, names, input_path, bins, output_dir, training
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--fit", action="store_true", help="Fit the selected-input L2 logistic regression instead of generating bins")
-    parser.add_argument("--input", type=Path, help="Default: data/inputs/cwfis/merged.nc with --fit; data/clean/cwfis/merged.nc for binning")
-    parser.add_argument("--output", type=Path, default=config.BINNING_OUTPUT_PATH)
-    parser.add_argument("--binning", type=Path, default=config.BINNING_OUTPUT_PATH)
-    parser.add_argument("--output-dir", type=Path, default=config.BASELINE_OUTPUTS_DIR)
+    parser.add_argument("--source", choices=("cwfis", "ciffc"), default="cwfis", help="Dataset used for binning or fitting")
+    parser.add_argument("--input", type=Path, help="Default: data/inputs/cwfis/merged.nc with --fit; data/clean/<source>/merged.nc for binning")
+    parser.add_argument("--output", type=Path, help="Default: outputs/<source>/binning.csv")
+    parser.add_argument("--binning", type=Path, help='Default: outputs/<source>/binning.csv')
+    parser.add_argument("--output-dir", type=Path, help='Default: outputs/<source>/baseline')
+    parser.add_argument('--full-input', type=Path, help='CIFFC full-grid predictors; defaults to data/clean/cwfis/merged.nc')
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     try:
         if args.fit:
-            run_classifier(args.input, args.binning, args.output_dir)
+            run_classifier(args.input, args.binning, args.output_dir, source=args.source, full_input_path=args.full_input)
         else:
-            run_binning(args.input, args.output)
+            run_binning(args.input, args.output, source=args.source)
     except (FileNotFoundError, ValueError, OSError) as error:
         LOGGER.error("Baseline failed: %s", error)
         return 1

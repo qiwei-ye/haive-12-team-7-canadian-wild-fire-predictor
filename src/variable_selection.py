@@ -1,6 +1,7 @@
-"""Select predictors by training IV and correlation, then export data/inputs/cwfis.
+"""Select predictors by training IV/correlation and export source-specific inputs.
 
 Run: .venv/Scripts/python.exe -m src.variable_selection
+CIFFC: .venv/Scripts/python.exe -m src.variable_selection --source ciffc
 
 Read existing training-only binning statistics; do not refit bins. In descending
 IV order, reject a predictor if abs(Pearson r) with an earlier retained predictor
@@ -19,7 +20,7 @@ import pandas as pd
 import xarray as xr
 
 from . import config
-from .baseline import load_training_data, predictor_types
+from .baseline import load_training_data, preparation_paths
 from .data_merge import partition_dates
 
 
@@ -35,7 +36,7 @@ def read_iv(path, training, metadata):
     required = {"variable", "variable_iv", "iv", "count", "event", *metadata, "training_events"}
     if not required.issubset(bins.columns):
         raise ValueError(f"Binning report fields missing: {sorted(required - set(bins.columns))}")
-    if set(bins.variable) != set(predictor_types()):
+    if set(bins.variable) != set(training) - {metadata["target"]}:
         raise ValueError("Binning report predictors differ from the configured predictors")
     for name, expected in {**metadata, "training_events": int(training[metadata["target"]].sum())}.items():
         if not bins[name].eq(expected).all():
@@ -85,7 +86,7 @@ def select_variables(iv, correlation, threshold=None, nominal_predictors=None):
     return result
 
 
-def export_inputs(clean_dir, output_dir, selection):
+def export_inputs(clean_dir, output_dir, selection, source_name="cwfis"):
     """Project daily CSV text and the matching NetCDF; source files stay intact."""
     clean_dir, output_dir = Path(clean_dir), Path(output_dir)
     if (any(output_dir.resolve().is_relative_to(path.resolve())
@@ -97,14 +98,40 @@ def export_inputs(clean_dir, output_dir, selection):
     summary = json.loads((clean_dir / "merge_summary.json").read_text(encoding="utf-8"))
     original_columns = summary["columns"]
     predictors = set(selection.variable)
-    target = config.FIRE_OUTPUT_COLUMNS[-1]
+    target = config.FIRE_EVENT_COLUMNS[-1] if source_name == "ciffc" else config.FIRE_OUTPUT_COLUMNS[-1]
     if set(original_columns) != {"date", "cell", "lat", "lon", target, *predictors}:
         raise ValueError("Clean CSV schema differs from the variable-selection schema")
     columns = [name for name in original_columns if name not in predictors or name in selected]
     indices = [original_columns.index(name) for name in columns]
     partitions = partition_dates()
-    entries = [(partition, day, clean_dir / partition / f"{day.date().isoformat()}.csv")
-               for partition, dates in partitions.items() for day in dates]
+    sparse = source_name == "ciffc"
+    expected_cells = {}
+    with xr.open_dataset(clean_dir / config.CLEAN_MERGED_FILENAME) as source:
+        if sparse:
+            if source.partition.dims != ("observation",) or source.time.dims != ("observation",) or source.cell.dims != ("observation",):
+                raise ValueError("CIFFC clean coordinates and partitions must use observation dimensions")
+            keys = pd.DataFrame({"partition": source.partition.values,
+                                 "date": pd.DatetimeIndex(source.time.values), "cell": source.cell.values})
+            if keys.isna().any().any() or keys.duplicated(["date", "cell"]).any() or not set(keys.partition).issubset(partitions):
+                raise ValueError("CIFFC clean observations have invalid or duplicate cell-day keys/partitions")
+            entries = []
+            for partition, dates in partitions.items():
+                rows = keys.loc[keys.partition.eq(partition)]
+                if not rows.date.isin(dates).all():
+                    raise ValueError("CIFFC clean dates differ from their configured chronological partitions")
+                for day, group in rows.groupby("date", sort=True):
+                    entries.append((partition, day, clean_dir / partition / f"{day.date().isoformat()}.csv"))
+                    expected_cells[partition, day] = group.cell.to_numpy()
+        else:
+            entries = [(partition, day, clean_dir / partition / f"{day.date().isoformat()}.csv")
+                       for partition, dates in partitions.items() for day in dates]
+            expected_dates = pd.DatetimeIndex(np.concatenate([days.values for days in partitions.values()]))
+            expected_labels = np.concatenate([np.repeat(name, len(days)) for name, days in partitions.items()])
+            if (not pd.DatetimeIndex(source.time.values).equals(expected_dates)
+                    or not np.array_equal(source.partition.values, expected_labels)):
+                raise ValueError("Clean NetCDF dates/partitions differ from the configured CSV dates")
+        if not {target, "partition", *selected}.issubset(source.data_vars):
+            raise ValueError("Clean NetCDF is missing a selected predictor, target, or partition")
     expected = {path for _, _, path in entries}
     actual = {path for partition in partitions for path in (clean_dir / partition).glob("*.csv")}
     if actual != expected:
@@ -113,14 +140,8 @@ def export_inputs(clean_dir, output_dir, selection):
     existing = {path for partition in partitions for path in (output_dir / partition).glob("*.csv")}
     if existing - desired:
         raise ValueError("Input destination has unexpected daily CSVs; choose an empty destination")
-    with xr.open_dataset(clean_dir / config.CLEAN_MERGED_FILENAME) as source:
-        expected_dates = pd.DatetimeIndex(np.concatenate([days.values for days in partitions.values()]))
-        expected_labels = np.concatenate([np.repeat(name, len(days)) for name, days in partitions.items()])
-        if (not pd.DatetimeIndex(source.time.values).equals(expected_dates)
-                or not np.array_equal(source.partition.values, expected_labels)):
-            raise ValueError("Clean NetCDF dates/partitions differ from the configured CSV dates")
-        if not {target, "partition", *selected}.issubset(source.data_vars):
-            raise ValueError("Clean NetCDF is missing a selected predictor, target, or partition")
+    for partition in partitions:
+        (output_dir / partition).mkdir(parents=True, exist_ok=True)
     for number, (partition, day, path) in enumerate(entries, 1):
         destination = output_dir / partition / path.name
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -135,9 +156,13 @@ def export_inputs(clean_dir, output_dir, selection):
                 for row in reader:
                     if len(row) != len(original_columns) or row[original_columns.index("date")] != day.date().isoformat():
                         raise ValueError(f"Invalid clean CSV row: {path}")
+                    if sparse and (rows >= len(expected_cells[partition, day])
+                                   or int(row[original_columns.index("cell")]) != expected_cells[partition, day][rows]):
+                        raise ValueError(f"Clean CSV cells differ from the sparse NetCDF: {path}")
                     writer.writerow([row[i] for i in indices])
                     rows += 1
-                if rows != summary["spatial_cells_per_day"]:
+                expected_count = len(expected_cells[partition, day]) if sparse else summary["spatial_cells_per_day"]
+                if rows != expected_count:
                     raise ValueError(f"Unexpected cell count: {path}")
             temporary.replace(destination)
         finally:
@@ -171,7 +196,10 @@ def export_inputs(clean_dir, output_dir, selection):
     summary["columns"] = columns
     summary["units"] = {name: unit for name, unit in summary["units"].items() if name in columns}
     summary["definitions"] = {name: value for name, value in summary["definitions"].items() if name not in dropped}
-    summary["merged_netcdf"]["static_variables"] = [name for name in summary["merged_netcdf"]["static_variables"] if name in selected]
+    if "static_variables" in summary["merged_netcdf"]:
+        summary["merged_netcdf"]["static_variables"] = [name for name in summary["merged_netcdf"]["static_variables"] if name in selected]
+    if "missing_predictors" in summary:
+        summary["missing_predictors"] = {name: count for name, count in summary["missing_predictors"].items() if name in selected}
     summary["variable_selection"] = selection_metadata
     temporary = output_dir / "merge_summary.partial.json"
     try:
@@ -182,15 +210,16 @@ def export_inputs(clean_dir, output_dir, selection):
     LOGGER.info("Saved %s daily CSVs and merged.nc under %s", len(entries), output_dir)
 
 
-def run_selection(clean_dir=None, output_dir=None, binning_path=None, report_path=None):
-    clean_dir = Path(clean_dir) if clean_dir is not None else config.CLEAN_DATA_DIR
-    output_dir = Path(output_dir) if output_dir is not None else config.INPUT_DATA_DIR
-    binning_path = Path(binning_path) if binning_path is not None else config.BINNING_OUTPUT_PATH
-    report_path = Path(report_path) if report_path is not None else config.VARIABLE_SELECTION_OUTPUT_PATH
+def run_selection(clean_dir=None, output_dir=None, binning_path=None, report_path=None, source="cwfis"):
+    defaults = preparation_paths(source)
+    clean_dir = Path(clean_dir) if clean_dir is not None else defaults["clean"]
+    output_dir = Path(output_dir) if output_dir is not None else defaults["inputs"]
+    binning_path = Path(binning_path) if binning_path is not None else defaults["binning"]
+    report_path = Path(report_path) if report_path is not None else defaults["selection"]
     if any(report_path.resolve().is_relative_to(path.resolve())
            for path in (clean_dir, config.RAW_DATA_DIR, config.PROCESSED_DATA_DIR)) or report_path.resolve() == binning_path.resolve():
         raise ValueError("Selection report must be separate from source data and binning statistics")
-    training, metadata, _ = load_training_data(clean_dir / config.CLEAN_MERGED_FILENAME)
+    training, metadata, _ = load_training_data(clean_dir / config.CLEAN_MERGED_FILENAME, source=source)
     iv = read_iv(binning_path, training, metadata)
     numeric = [name for name in iv.index if name not in config.VARIABLE_SELECTION_NOMINAL_PREDICTORS]
     correlation = training[numeric].corr(method="pearson").reindex(index=iv.index, columns=iv.index)
@@ -200,7 +229,7 @@ def run_selection(clean_dir=None, output_dir=None, binning_path=None, report_pat
     result["training_events"] = int(training[metadata["target"]].sum())
     del training
     LOGGER.info("Training-only selection: %s retained; %s dropped", int(result.selected.sum()), int((~result.selected).sum()))
-    export_inputs(clean_dir, output_dir, result)
+    export_inputs(clean_dir, output_dir, result, source_name=source)
     report_path.parent.mkdir(parents=True, exist_ok=True)
     temporary = report_path.with_suffix(".partial.csv")
     try:
@@ -214,14 +243,15 @@ def run_selection(clean_dir=None, output_dir=None, binning_path=None, report_pat
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--clean-dir", type=Path, default=config.CLEAN_DATA_DIR)
-    parser.add_argument("--output-dir", type=Path, default=config.INPUT_DATA_DIR)
-    parser.add_argument("--binning", type=Path, default=config.BINNING_OUTPUT_PATH)
-    parser.add_argument("--report", type=Path, default=config.VARIABLE_SELECTION_OUTPUT_PATH)
+    parser.add_argument("--source", choices=("cwfis", "ciffc"), default="cwfis")
+    parser.add_argument("--clean-dir", type=Path)
+    parser.add_argument("--output-dir", type=Path)
+    parser.add_argument("--binning", type=Path)
+    parser.add_argument("--report", type=Path)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     try:
-        run_selection(args.clean_dir, args.output_dir, args.binning, args.report)
+        run_selection(args.clean_dir, args.output_dir, args.binning, args.report, source=args.source)
     except (FileNotFoundError, ValueError, OSError) as error:
         LOGGER.error("Variable selection failed: %s", error)
         return 1

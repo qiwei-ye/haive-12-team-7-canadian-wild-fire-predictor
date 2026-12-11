@@ -6669,7 +6669,7 @@
   },
   "variable_selection": {
     "method": "Descending training IV; reject when absolute Pearson correlation with an earlier retained predictor exceeds threshold",
-    "correlation_threshold": 0.6,
+    "correlation_threshold": 0.7,
     "correlation_data": "Raw training numerical predictors; nominal predictors exempt",
     "nominal_predictors": [
       "landcover"
@@ -6692,7 +6692,7 @@
       "ELEVDIFF"
     ],
     "fit_partition": "training",
-    "source_clean_dir": "C:\\Users\\LM10f\\Desktop\\haive-12-wild-fire-predictor\\data\\clean",
+    "source_clean_dir": "C:\\Users\\LM10f\\Desktop\\haive-12-wild-fire-predictor\\data\\clean\\cwfis",
     "value_representation": "Original cleaned values; no WoE transform or further imputation"
   }
 }

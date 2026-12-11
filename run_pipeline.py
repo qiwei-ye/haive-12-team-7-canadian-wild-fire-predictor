@@ -4,9 +4,11 @@ Usage: .venv/Scripts/python.exe run_pipeline.py preprocess [--only climate|geolo
        .venv/Scripts/python.exe run_pipeline.py preprocess --only fire
        .venv/Scripts/python.exe run_pipeline.py merge
        .venv/Scripts/python.exe run_pipeline.py merge --netcdf-only
+       .venv/Scripts/python.exe run_pipeline.py merge --source ciffc
        .venv/Scripts/python.exe run_pipeline.py train
        .venv/Scripts/python.exe run_pipeline.py train --model challengers
        .venv/Scripts/python.exe run_pipeline.py train --model baseline
+       .venv/Scripts/python.exe run_pipeline.py train --source ciffc --model baseline
        .venv/Scripts/python.exe run_pipeline.py train --model randomforest
        .venv/Scripts/python.exe run_pipeline.py train --model xgboost
        .venv/Scripts/python.exe run_pipeline.py evaluate [--model baseline|randomforest|xgboost]
@@ -39,10 +41,22 @@ inclusive. Grid filtering remains a separate merge-stage operation.
 It runs separately with --only fire;
 the default 'all' selection continues to process climate/geological predictors.
 
-The existing merge/model stages still consume the retained legacy cwfis.csv and
-its six-column schema; they do not yet consume the new CIFFC event output.
+The default merge/model stages consume the retained legacy cwfis.csv and its
+six-column schema. Merge --source ciffc joins first-small CIFFC cell-days to the
+existing clean climate, elevation and land-cover predictors, omitting fire-area
+history. It writes variable-row daily CSVs and an observation-based merged.nc
+under data/clean/ciffc, with retrospective became_large targets aggregated by
+maximum across small fires in the same cell-day. No empty cell-days are added.
+Existing temporal partitions, grid exclusions and omitted dates are retained.
+Model training and selected-input defaults remain CWFIS. Train --source ciffc
+--model baseline fits became_large only on eligible first-small training cell-days,
+scores both the sparse cohort and full historical grid with that same model,
+and writes outputs/ciffc/baseline. Full-grid scores remain conditional on a
+hypothetical first-small observation. CIFFC rankings show only small-to-large
+incidents, scored on status_date of their first-known-small source version.
+All ranking plots include solid daily maxima and dashed daily medians and 75th percentiles over cells.
 
-Merge writes daily CSVs under data/clean/cwfis/{training,validation,test}.
+The default merge writes CSVs under data/clean/cwfis/{training,validation,test}.
 It also combines those CSVs in data/clean/cwfis/merged.nc, with partition(time).
 Use merge --netcdf-only to combine existing CSVs without regenerating them.
 Training/validation dates are split chronologically using the configured fractions.
@@ -91,13 +105,20 @@ def main(argv=None):
     preprocess.add_argument("--output-dir", type=Path, default=config.PROCESSED_DATA_DIR)
     merge = commands.add_parser("merge", help="Create daily historical training, validation, and test CSVs")
     merge.add_argument("--processed-dir", type=Path, default=config.PROCESSED_DATA_DIR)
-    merge.add_argument("--output-dir", type=Path, default=config.CLEAN_DATA_DIR)
+    merge.add_argument("--source", choices=("cwfis", "ciffc"), default="cwfis",
+                       help="Fire cohort: full CWFIS grid or first-small CIFFC cell-days")
+    merge.add_argument("--output-dir", type=Path, help="Defaults to data/clean/<source>")
+    merge.add_argument("--predictor-dir", type=Path, default=config.CLEAN_DATA_DIR,
+                       help="Existing CWFIS clean predictor directory used by the CIFFC merge")
     merge.add_argument("--boundary", type=Path, default=config.ECODISTRICTS_PATH)
-    merge.add_argument("--netcdf-only", action="store_true", help="Combine existing daily CSVs into merged.nc only")
+    merge.add_argument("--netcdf-only", action="store_true", help="Combine existing CWFIS daily CSVs into merged.nc only")
     train = commands.add_parser("train", help="Fit the baseline and tree challengers on selected inputs")
     train.add_argument("--model", choices=("all", "baseline", "challengers", "randomforest", "xgboost"), default="all",
                        help="Default 'all': baseline, Random Forest, XGBoost; 'challengers': both ensembles")
-    train.add_argument("--input", type=Path, default=config.INPUT_DATA_DIR / config.CLEAN_MERGED_FILENAME,
+    train.add_argument('--source', choices=('cwfis', 'ciffc'), default='cwfis',
+                       help='CIFFC supports --model baseline for conditional small-fire growth')
+    train.add_argument('--full-input', type=Path, help='CIFFC full-grid predictors; defaults to data/clean/cwfis/merged.nc')
+    train.add_argument("--input", type=Path,
                        help="Selected predictor NetCDF, including targets and temporal partitions")
     train.add_argument("--output-dir", type=Path,
                        help="Parent output directory; each model gets its own subdirectory (defaults to config paths)")
@@ -129,9 +150,15 @@ def main(argv=None):
                 return 1
         return 0
     if args.command == "train":
+        if args.source == 'ciffc' and args.model != 'baseline':
+            parser.error('CIFFC fitting currently requires --model baseline')
+        if args.input is None:
+            args.input = (config.CIFFC_INPUT_DATA_DIR if args.source == 'ciffc' else config.INPUT_DATA_DIR) / config.CLEAN_MERGED_FILENAME
         destinations = {"baseline": config.BASELINE_OUTPUTS_DIR,
                         "randomforest": config.RANDOM_FOREST_OUTPUTS_DIR,
                         "xgboost": config.XGBOOST_OUTPUTS_DIR}
+        if args.source == 'ciffc':
+            destinations['baseline'] = config.CIFFC_BASELINE_OUTPUTS_DIR
         names = (list(destinations) if args.model == "all" else
                  ["randomforest", "xgboost"] if args.model == "challengers" else [args.model])
         if args.output_dir is not None:
@@ -139,7 +166,7 @@ def main(argv=None):
         for name in names:
             output = destinations[name]
             if any(output.resolve().is_relative_to(path.resolve()) for path in
-                   (config.RAW_DATA_DIR, config.PROCESSED_DATA_DIR, config.CLEAN_DATA_DIR, config.INPUT_DATA_DIR)):
+                   (config.RAW_DATA_DIR, config.PROCESSED_DATA_DIR, config.DATA_DIR / 'clean', config.DATA_DIR / 'inputs')):
                 parser.error("Model outputs must be separate from raw, processed, clean, and input data")
         if not args.input.is_file():
             logger.error("Selected model input missing: %s; prepare inputs with python -m src.variable_selection", args.input)
@@ -148,7 +175,8 @@ def main(argv=None):
             try:
                 module = importlib.import_module(f"src.{name}")
                 logger.info("Starting %s: selected inputs %s; outputs %s", name, args.input, destinations[name])
-                module.run_classifier(input_path=args.input, output_dir=destinations[name])
+                extra = {'source': 'ciffc', 'full_input_path': args.full_input} if args.source == 'ciffc' else {}
+                module.run_classifier(input_path=args.input, output_dir=destinations[name], **extra)
             except (ImportError, ValueError, OSError) as error:
                 logger.error("%s training failed: %s", name, error)
                 return 1
@@ -156,11 +184,17 @@ def main(argv=None):
         return 0
     if args.command == "merge":
         from src import data_merge
+        output_dir = args.output_dir or (config.CIFFC_CLEAN_DATA_DIR if args.source == "ciffc" else config.CLEAN_DATA_DIR)
+        if args.source == "ciffc" and args.netcdf_only:
+            parser.error("--netcdf-only applies to CWFIS; rerun merge --source ciffc to refresh its small cohort")
         try:
-            if args.netcdf_only:
-                data_merge.merge_csvs_to_netcdf(args.output_dir)
+            if args.source == "ciffc":
+                from src import data_merge_ciffc
+                data_merge_ciffc.merge(args.processed_dir, args.predictor_dir, output_dir, args.boundary)
+            elif args.netcdf_only:
+                data_merge.merge_csvs_to_netcdf(output_dir)
             else:
-                data_merge.merge(args.processed_dir, args.output_dir, args.boundary)
+                data_merge.merge(args.processed_dir, output_dir, args.boundary)
         except (FileNotFoundError, ValueError, OSError) as error:
             logger.error("Historical merging failed: %s", error)
             return 1

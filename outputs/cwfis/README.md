@@ -99,7 +99,7 @@ have no numerical ordering; land cover is retained outside the Pearson filter.
 Both fire-size predictors participate in numerical Pearson correlations.
 
 A candidate is dropped when its **absolute** correlation with any earlier
-retained predictor is **greater than 0.6**. A correlation exactly at the threshold
+retained predictor is **greater than 0.7**. A correlation exactly at the threshold
 is permitted. A dropped predictor cannot exclude later predictors. IV ties retain
 the original predictor order from the binning report. IV and correlation fitting
 use training data only; the same selection applies to validation and test.
@@ -152,7 +152,7 @@ that separate evaluation.
 | `baseline/baseline_coefficients.csv` | Intercept and one coefficient per selected WoE predictor; odds ratios are `exp(coefficient)` per one WoE unit. Includes chosen C and training/CV metadata. |
 | `baseline/baseline_performance.csv` | One row per training/validation/test partition: row and observed-positive counts, ROC-AUC, log loss, Brier score, and model/CV metadata. Includes all candidate mean/std/fold AUCs in the JSON-valued `cv_auc_by_C` field. |
 | `baseline/baseline_performance.png` | ROC curves and AUCs for all three partitions; training is marked in-sample. |
-| `baseline/baseline_ranking_YYYY_YYYY.png` | One September 1-August 31 plot per year: solid daily maximum cell probability and dots at the modeled probabilities of observed large-fire cell-days. |
+| `baseline/baseline_ranking_YYYY_YYYY.png` | One September 1-August 31 plot per year: solid daily maximum, dashed daily median and 75th percentile across all cells, and dots at the modeled probabilities of observed large-fire cell-days. |
 | `baseline/baseline_probabilities.nc` | Fitted `large_fire_probability(time, cell)` and `partition(time)` for every retained training/validation/test cell-day, with the input coordinates and CRS metadata. No predictor or observed-target values are included. |
 | `baseline/baseline_shap.csv` | Selected-predictor probability SHAP summaries: mean absolute contribution, importance share, signed mean, standard deviation, range, base probability, additivity error, and common sampling/background metadata. Model coefficients retain their log-odds units. |
 | `baseline/baseline_shap.png` | Mean absolute probability SHAP on the common sampled training cell-days and background used for all three models. |
@@ -180,9 +180,11 @@ Ranking filenames use the starting and ending years, for example
 August 31 and the y-axis shows probability as a percentage on a logarithmic scale.
 The plots share limits of 0.00001%-100%; if future plotted positive values fall
 below that range, the lower limit expands to include them. Zero probabilities
-cannot be displayed on a logarithmic axis; any such omitted maxima or events are
+cannot be displayed on a logarithmic axis; any such omitted maxima, medians, 75th percentiles or events are
 counted in the footer. Source probability values are never changed.
-The solid line is the maximum over all retained cells each day. Each dot is a
+The solid line is the maximum over all retained cells each day; dashed lines show
+their median (green) and 75th-percentile (purple) fitted probabilities for that day.
+Percentiles use linear interpolation. Each dot is a
 positive cell-day in the cleaned target, plotted at that cell's modeled
 probability; multiple fires in the same cell-day share one dot. Missing input
 dates remain gaps and are not interpolated. Titles identify the year and footers
@@ -329,7 +331,7 @@ using `randomforest_` or `xgboost_` as the filename prefix:
 | `feature_importances.csv` | Original selected-variable importances, aggregating one-hot columns; forest impurity decrease or XGBoost normalized gain. |
 | `performance.csv` | Training/validation/test row and observed-positive counts, ROC-AUC, log loss, Brier score, and model/CV metadata, using native ensemble probabilities. |
 | `performance.png` | Partition ROC curves and AUCs. |
-| `ranking_YYYY_YYYY.png` | September-August daily maximum probability line with observed large-fire cell-day probability dots. |
+| `ranking_YYYY_YYYY.png` | September-August solid daily maximum and dashed daily median and 75th-percentile probability lines over all cells, with observed large-fire cell-day probability dots. |
 | `probabilities.nc` | Native ensemble cell-day probabilities and partition labels on the original input coordinates; training predictions are in-sample. |
 | `shap.csv` | Sampled training TreeSHAP summaries by original selected variable, with contribution statistics, importance shares, units, and sampling/model metadata. |
 | `shap.png` | Mean absolute TreeSHAP feature importance for the fitted ensemble. |

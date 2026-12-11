@@ -1,0 +1,2 @@
+date,cell,lat,lon,MIN_ELEV,MAX_ELEV,landcover,hurs,pr,sfcWind,tas,30_day_pr,became_large
+2025-03-06,52621,56.5,-118.5,426.73355,1014.5817,6,76.190575,0.003205459,2.1899865,-2.4280736,6.32648926474576,0

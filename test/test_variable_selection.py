@@ -18,6 +18,16 @@ from src.data_merge import partition_dates
 
 
 class VariableSelectionTests(unittest.TestCase):
+    def test_default_cutoff_keeps_exact_point_seven_and_rejects_larger_absolute_correlation(self):
+        self.assertEqual(config.VARIABLE_SELECTION_CORRELATION_THRESHOLD, .7)
+        iv = pd.Series({"a": 3., "b": 2., "c": 1.})
+        correlation = pd.DataFrame([[1., .7, -.7001], [.7, 1., -.49], [-.7001, -.49, 1.]],
+                                   index=iv.index, columns=iv.index)
+        result = variable_selection.select_variables(iv, correlation, nominal_predictors=())
+        self.assertEqual(result.selected.tolist(), [True, True, False])
+        self.assertEqual(result.dropped_for.iloc[-1], "a")
+        self.assertTrue(result.correlation_threshold.eq(.7).all())
+
     def test_greedy_filter_uses_absolute_correlation_only_with_retained_predictors(self):
         iv = pd.Series({"a": 4., "b": 3., "c": 2., "d": 1.})
         correlation = pd.DataFrame([[1, -.8, .2, .6], [-.8, 1, .8, 0],

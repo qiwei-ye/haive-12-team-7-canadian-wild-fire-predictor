@@ -16,12 +16,16 @@ CLIMATE_DATA_DIR = RAW_DATA_DIR / "climate"
 FIRE_DATA_DIR = RAW_DATA_DIR / "fire"
 GEOLOGICAL_DATA_DIR = RAW_DATA_DIR / "geological"
 PROCESSED_DATA_DIR = DATA_DIR / "processed"
-# Existing merge/model defaults use CWFIS; CIFFC has separate reserved folders.
+# Existing model defaults use CWFIS; CIFFC has a separate conditional-growth cohort.
 CLEAN_DATA_DIR = DATA_DIR / "clean" / "cwfis"
+CIFFC_CLEAN_DATA_DIR = DATA_DIR / "clean" / "ciffc"
 INPUT_DATA_DIR = DATA_DIR / "inputs" / "cwfis"
+CIFFC_INPUT_DATA_DIR = DATA_DIR / "inputs" / "ciffc"
 CLEAN_MERGED_FILENAME = "merged.nc"
 OUTPUTS_DIR = PROJECT_ROOT / "outputs" / "cwfis"
+CIFFC_OUTPUTS_DIR = PROJECT_ROOT / "outputs" / "ciffc"
 BASELINE_OUTPUTS_DIR = OUTPUTS_DIR / "baseline"
+CIFFC_BASELINE_OUTPUTS_DIR = CIFFC_OUTPUTS_DIR / "baseline"
 RANDOM_FOREST_OUTPUTS_DIR = OUTPUTS_DIR / "randomforest"
 XGBOOST_OUTPUTS_DIR = OUTPUTS_DIR / "xgboost"
 
@@ -108,6 +112,7 @@ FIRE_EVENT_COLUMNS = ("fire_id", "latitude", "longitude", "date", "is_large", "b
 FIRE_EVENT_SOURCE = {
     "relative_path": "CIFFC/ciffc_timeseries_2020_2026.csv",
     "output_filename": "ciffc.csv",
+    "status_date_column": "status_date",
     "columns": {
         "id": "version_id",
         "national_fire_id": "fire_id", "latitude": "latitude", "longitude": "longitude",
@@ -302,7 +307,7 @@ BINNING_OUTPUT_PATH = OUTPUTS_DIR / "binning.csv"
 BINNING_PREDICTOR_PARAMETERS = {"14_day_fire_size": {"min_prebin_size": 0.01}}
 
 # Greedy IV-ranked selection on raw training predictors; nominal land cover is exempt.
-VARIABLE_SELECTION_CORRELATION_THRESHOLD = 0.6
+VARIABLE_SELECTION_CORRELATION_THRESHOLD = 0.7
 VARIABLE_SELECTION_NOMINAL_PREDICTORS = MERGE_STATIC_PREDICTORS["landcover"]
 VARIABLE_SELECTION_OUTPUT_PATH = OUTPUTS_DIR / "variable_selection.csv"
 
@@ -312,10 +317,15 @@ BASELINE_C_GRID = tuple(10.0 ** exponent for exponent in range(-5, 6))
 BASELINE_SOLVER = "newton-cholesky"
 BASELINE_MAX_ITER = 1_000
 BASELINE_TOLERANCE = 1e-8
+# Model encoding only; empirical binning/IV reports remain unsmoothed.
+# Add this count to each class in each populated training bin.
+BASELINE_WOE_SMOOTHING = {"cwfis": 0.0, "ciffc": 0.5}
 BASELINE_COEFFICIENTS_PATH = BASELINE_OUTPUTS_DIR / "baseline_coefficients.csv"
 BASELINE_PERFORMANCE_PATH = BASELINE_OUTPUTS_DIR / "baseline_performance.csv"
 BASELINE_ROC_PATH = BASELINE_OUTPUTS_DIR / "baseline_performance.png"
 BASELINE_PROBABILITIES_PATH = BASELINE_OUTPUTS_DIR / "baseline_probabilities.nc"
+BASELINE_FULL_PROBABILITIES_FILENAME = "baseline_probabilities_full.nc"
+BASELINE_WOE_FILENAME = "baseline_woe.csv"
 BASELINE_SHAP_PATH = BASELINE_OUTPUTS_DIR / "baseline_shap.csv"
 BASELINE_SHAP_PLOT_PATH = BASELINE_OUTPUTS_DIR / "baseline_shap.png"
 

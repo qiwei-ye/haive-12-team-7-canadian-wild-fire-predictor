@@ -1,0 +1,2 @@
+date,cell,lat,lon,MIN_ELEV,MAX_ELEV,landcover,hurs,pr,sfcWind,tas,30_day_pr,became_large
+2020-10-21,49074,46.5,-65.5,0.58893985,218.55159,1,78.72829,0.17388098,2.6836166,9.051385,112.89086839976153,0

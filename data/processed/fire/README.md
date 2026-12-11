@@ -90,9 +90,10 @@ Run from the project root:
 **Legacy data:** `cwfis.csv` is the retained 53,156-row, six-column CWFIS/NWT
 artifact used by existing cleaned data, selected inputs, and fitted models.
 The fire preprocessing command now writes only `ciffc.csv`. It does not regenerate
-the legacy file or downstream datasets. The existing merge stage still reads
-that legacy schema; consuming CIFFC events and deriving the new modelling targets
-requires a separate merge-stage change.
+the legacy file or downstream datasets. The default merge/model stages still use
+that legacy schema. `run_pipeline.py merge --source ciffc` separately creates the
+conditional first-small growth cohort under `data/clean/ciffc/`; selected inputs
+and fitted models remain separate from that data preparation step.
 
 
 **Review of the 42 grid-changing histories (2026-12-07):**
