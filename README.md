@@ -129,7 +129,7 @@ XGBoost adds histogram-based trees to a logistic margin, p=σ(Σₘfₘ(x)). It 
 
 ### Evaluation and explanations
 
-All models export ROC-AUC, binary log loss, and Brier score, N⁻¹Σᵢ(pᵢ−yᵢ)², by partition. Training metrics are in-sample; validation and test metrics use the same final training-fitted model. CIFFC models are additionally compared under a daily geographic flag quota, without a cost-optimized probability threshold.
+All models export ROC-AUC, binary log loss, and Brier score, N⁻¹Σᵢ(pᵢ−yᵢ)², by partition. Training metrics are in-sample; validation and test metrics use the same final training-fitted model. Both cohorts are additionally compared under the same daily geographic flag quota, without a cost-optimized probability threshold.
 
 Let x be the calendar day of year, with January 1 = 1 and leap days retained. The percentage of grid cells to flag is
 
@@ -137,11 +137,15 @@ $$
 y(x)=\frac{40}{1+0.5((x-180)/25)^2}.
 $$
 
-Each day, rank all 2,168 retained cells by predicted conditional growth probability, take the top k=⌈2,168y(x)/100⌉ cells, and include every cell tied at the cutoff. Actual coverage can therefore exceed the rounded quota. `CIFFC_FLAGGING_POLICY` in `src/config.py` holds these parameters.
+Each day, rank all 2,168 retained cells by the model's predicted probability, take the top k=⌈2,168y(x)/100⌉ cells, and include every cell tied at the cutoff. Actual coverage can therefore exceed the rounded quota. `FLAGGING_POLICY` in `src/config.py` holds these shared parameters.
 
-Capture rate is **recall**: flagged growth-positive first-small cell-days divided by all growth-positive first-small cell-days in the partition. Confusion counts, precision, recall, F1, accuracy, and false-positive rate use only observed first-small cell-days; unobserved grid cells are not labelled negative. Grid-wide flag counts and coverage are reported separately. Metrics aggregate cell-days across each partition rather than averaging daily recalls.
+Capture rate is **recall**: flagged positive cell-days divided by all positive cell-days in the partition. CWFIS evaluates every retained cell-day against `is_large_fire`: a flag without a recorded large-fire event is a false positive. Its `rows` equals `full_grid_cell_days`, and `cohort_days` equals `full_grid_days`, including dates without fires.
+
+CIFFC evaluates `became_large` only on observed first-small cell-days. Flags without an eligible small-fire observation are excluded from its confusion counts, precision, recall, F1, accuracy, and false-positive rate. Thus CIFFC precision describes growth outcomes among flagged small-fire cell-days; it does not measure efficiency across all geographic flags. Both reports include full-grid flag counts and coverage separately. Metrics aggregate cell-days across each partition rather than averaging daily recalls.
 
 Training CV continues to tune each model's hyperparameters using the criteria described above. The **final prediction model is selected by the highest validation recall under this flagging rule**. `outputs/ciffc/flagging_performance.csv` compares all three models and records the selection; the current winner is **Random Forest**. The default prediction command reads this report. Test recall is reported after selection and is not a model-selection criterion. The selected training-fitted model remains frozen; validation rows are not added to its fit.
+
+`outputs/cwfis/flagging_performance.csv` ranks the occurrence models by validation recall for retrospective comparison. Its `selected_for_prediction` is false throughout; future model selection uses the CIFFC report alone.
 
 SHAP values explain **positive-class probability** for every model: p(x)=E[p(X)]+Σⱼφⱼ(x). The baseline uses exact interventional enumeration and trees use interventional TreeSHAP. Encoded land-cover contributions are summed back to the original variable. Each cohort uses the same seed-42 sample of up to 5,000 training rows and background of up to 100 training rows across models. CSVs report mean absolute and signed contributions; 0.01 corresponds to one probability percentage point. Explanations describe model associations, not causal effects.
 
@@ -178,13 +182,18 @@ The tables below summarize the saved fits. Compare models within a cohort: their
 
 The flagging comparison uses the seasonal quota defined above:
 
-| CIFFC model | Training recall | Validation recall | Test recall |
-| --- | ---: | ---: | ---: |
-| Logistic baseline | 80.16% (994/1,240) | 77.86% (218/280) | 76.92% (230/299) |
-| Random Forest | 89.52% (1,110/1,240) | **86.79% (243/280)** | **82.94% (248/299)** |
-| XGBoost | 91.37% (1,133/1,240) | 85.71% (240/280) | 77.59% (232/299) |
+| Cohort | Model | Training recall | Validation recall | Test recall |
+| --- | --- | ---: | ---: | ---: |
+| CWFIS | Logistic baseline | 93.10% (1,242/1,334) | 94.76% (253/267) | 96.81% (303/313) |
+| CWFIS | Random Forest | 99.03% (1,321/1,334) | **95.88% (256/267)** | **98.72% (309/313)** |
+| CWFIS | XGBoost | 98.43% (1,313/1,334) | 95.13% (254/267) | 98.40% (308/313) |
+| CIFFC | Logistic baseline | 80.16% (994/1,240) | 77.86% (218/280) | 76.92% (230/299) |
+| CIFFC | Random Forest | 89.52% (1,110/1,240) | **86.79% (243/280)** | **82.94% (248/299)** |
+| CIFFC | XGBoost | 91.37% (1,133/1,240) | 85.71% (240/280) | 77.59% (232/299) |
 
 The final CIFFC prediction model is **Random Forest**, selected by validation recall. Its margin over XGBoost is three validation-positive cell-days. Average full-grid coverage is 10.66–10.86% across models and partitions, including cutoff ties. The CSV supplies the corresponding confusion counts, precision, F1, false-positive rate, and coverage accounting.
+
+Random Forest also leads the CWFIS validation comparison, capturing two more positive cell-days than XGBoost. Its 84,337 validation flags include 256 true positives and 84,081 false positives: precision is 0.304% despite 95.88% recall. CWFIS flag coverage averages 10.66–10.77% across models and partitions. These results use the retrospective occurrence label and are not directly comparable to CIFFC conditional-growth capture rates.
 
 XGBoost retains the highest CIFFC validation ROC-AUC and lowest test log loss; those metrics do not select the model under the capture objective. CWFIS scores remain retrospective comparisons, subject to the fire-history timing issues described under Conditional prediction objective. The CIFFC forest improves ranking over the logistic baseline while worsening log loss and Brier score. Training-to-test gaps alone do not separate overfitting from changes between fire seasons.
 
@@ -236,10 +245,11 @@ foreach ($cohort in @('cwfis', 'ciffc')) {
 
 `train --model baseline`, `--model randomforest`, or `--model xgboost` fits one model; `--model challengers` fits both ensembles. Full searches on the CWFIS grid can take hours. The validation partition selects the final CIFFC model by recall under the daily flagging rule and is not the XGBoost inner early-stopping subset. Model outputs are written under `outputs/<cohort>/<model>/`.
 
-Build the comparison and selection report from the saved full-grid probabilities:
+Build both comparisons from the saved full-grid probabilities; `flagging` defaults to CIFFC:
 
 ```powershell
-.venv/Scripts/python.exe -B run_pipeline.py flagging
+.venv/Scripts/python.exe -B run_pipeline.py flagging --source cwfis
+.venv/Scripts/python.exe -B run_pipeline.py flagging --source ciffc
 ```
 
 Prepare and score future inputs with the selected frozen CIFFC pipeline:
@@ -281,7 +291,7 @@ Paths below link to folders. Clean and selected-input folders contain daily CSVs
 | [data/inputs/cwfis/](data/inputs/cwfis/) | Selected raw predictors and occurrence targets, preserving clean partitions. |
 | [data/inputs/ciffc/](data/inputs/ciffc/) | Selected raw predictors and growth targets, preserving the sparse cohort. |
 | [data/prediction/](data/prediction/) | Future selected CIFFC inputs on every retained cell-day, without targets. |
-| [outputs/cwfis/](outputs/cwfis/) | Binning and selection reports; `baseline/`, `randomforest/`, and `xgboost/` contain model results. |
+| [outputs/cwfis/](outputs/cwfis/) | Binning, selection, and full-grid `flagging_performance.csv` reports; `baseline/`, `randomforest/`, and `xgboost/` contain model results. |
 | [outputs/ciffc/](outputs/ciffc/) | Binning and variable-selection reports, `flagging_performance.csv`, and model subfolders with full historical-grid conditional scores. |
 | [outputs/prediction/](outputs/prediction/) | Frozen baseline, Random Forest, and XGBoost future probability NetCDFs and daily distribution PNGs. |
 

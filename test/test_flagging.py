@@ -32,7 +32,7 @@ class FlagQuotaTests(unittest.TestCase):
                                              [True, True, False, False, False], [True] * 5])
         with self.assertRaisesRegex(ValueError, "finite probabilities"):
             flagging.daily_flags(scores.where(scores != .9))
-        with patch.object(config, "CIFFC_FLAGGING_POLICY", {**config.CIFFC_FLAGGING_POLICY, "width_days": 0}), \
+        with patch.object(config, "FLAGGING_POLICY", {**config.FLAGGING_POLICY, "width_days": 0}), \
                 self.assertRaisesRegex(ValueError, "Invalid seasonal"):
             flagging.daily_flags(scores)
 
@@ -85,7 +85,7 @@ class FlaggingReportTests(unittest.TestCase):
             report_path = root / "results" / "flagging_performance.csv"
             with patch.object(config, "TIME_WINDOWS", windows), patch.object(config, "TRAIN_FRACTION", .5), \
                     patch.object(config, "VALIDATION_FRACTION", .5), patch.object(config, "PROCESSED_DATA_DIR", processed):
-                result = flagging.evaluate_ciffc(input_path, root / "models", report_path)
+                result = flagging.evaluate_models(input_path, root / "models", report_path)
             self.assertEqual(len(result), 9)
             rows = result.set_index(["model", "partition"])
             forest = rows.loc[("randomforest", "validation")]
@@ -106,11 +106,77 @@ class FlaggingReportTests(unittest.TestCase):
             self.assertFalse(list(report_path.parent.glob("*.partial.*")))
 
     def test_cli_exposes_a_separate_flagging_step(self):
-        with TemporaryDirectory() as directory, patch("src.flagging.evaluate_ciffc") as evaluate:
+        with TemporaryDirectory() as directory, patch("src.flagging.evaluate_models") as evaluate:
             root = Path(directory)
             self.assertEqual(run_pipeline.main(["flagging", "--input", str(root / "input.nc"),
                                                "--probability-dir", str(root / "models"), "--output-dir", str(root)]), 0)
-            evaluate.assert_called_once_with(root / "input.nc", root / "models", root / config.CIFFC_FLAGGING_PERFORMANCE_PATH.name)
+            evaluate.assert_called_once_with(root / "input.nc", root / "models", root / config.FLAGGING_PERFORMANCE_FILENAME,
+                                            source="ciffc")
+            evaluate.reset_mock()
+            self.assertEqual(run_pipeline.main(["flagging", "--source", "cwfis"]), 0)
+            evaluate.assert_called_once_with(None, None, config.OUTPUTS_DIR / config.FLAGGING_PERFORMANCE_FILENAME,
+                                            source="cwfis")
+
+    def test_cwfis_counts_all_grid_cells_including_days_without_fires(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            processed = root / "processed"
+            processed.mkdir()
+            grid = create_grid(box(-100, 50, -95, 51))
+            grid.to_netcdf(processed / "grid.nc")
+            dates = pd.date_range("2025-06-28", periods=3)
+            labels = ["training", "validation", "test"]
+            targets = np.array([[0, 0, 1, 0, 0], [1, 0, 1, 0, 0], [0, 0, 0, 0, 0]])
+            inputs = xr.Dataset({"is_large_fire": (("time", "cell"), targets),
+                                 "partition": ("time", labels)},
+                                coords={"time": dates, **grid.coords}, attrs={"crs": config.TARGET_CRS})
+            input_path = root / "inputs.nc"
+            inputs.to_netcdf(input_path)
+            scores = {
+                "baseline": [[.9, .8, .8, .1, .05], [.9, .8, .7, .1, .05], [.9, .8, .7, .1, .05]],
+                "randomforest": [[.9, .8, .7, .1, .05], [.9, .7, .8, .1, .05], [.9, .8, .7, .1, .05]],
+                "xgboost": [[.05, .1, .7, .8, .9]] * 3,
+            }
+            for model, values in scores.items():
+                path = root / "models" / model / f"{model}_probabilities.nc"
+                path.parent.mkdir(parents=True)
+                xr.Dataset({"large_fire_probability": (("time", "cell"), values),
+                            "partition": ("time", labels)},
+                           coords={"time": dates, **grid.coords}, attrs={"crs": config.TARGET_CRS}).to_netcdf(path)
+            originals = {path: path.read_bytes() for path in root.rglob("*.nc")}
+            windows = {**config.TIME_WINDOWS, "training_validation": ("2025-06-28", "2025-06-29"),
+                       "testing": ("2025-06-30", "2025-06-30")}
+            report_path = root / "results" / config.FLAGGING_PERFORMANCE_FILENAME
+            with patch.object(config, "TIME_WINDOWS", windows), patch.object(config, "TRAIN_FRACTION", .5), \
+                    patch.object(config, "VALIDATION_FRACTION", .5), patch.object(config, "PROCESSED_DATA_DIR", processed):
+                result = flagging.evaluate_models(input_path, root / "models", report_path, source="cwfis")
+                # Missing labels cannot silently become non-events.
+                invalid = inputs.copy(deep=True)
+                invalid["is_large_fire"] = invalid.is_large_fire.astype(float)
+                invalid.is_large_fire.values[0, 0] = np.nan
+                invalid.to_netcdf(root / "invalid.nc")
+                with self.assertRaisesRegex(ValueError, "binary without missing"):
+                    flagging.evaluate_models(root / "invalid.nc", root / "models", report_path, source="cwfis")
+                inputs.isel(time=[0, 1]).to_netcdf(root / "incomplete.nc")
+                with self.assertRaisesRegex(ValueError, "full historical grid"):
+                    flagging.evaluate_models(root / "incomplete.nc", root / "models", report_path, source="cwfis")
+            rows = result.set_index(["model", "partition"])
+            np.testing.assert_array_equal(result.rows, 5)
+            np.testing.assert_array_equal(result.cohort_days, result.full_grid_days)
+            np.testing.assert_array_equal(result.flagged_cohort_rows, result.flagged_full_grid_cell_days)
+            np.testing.assert_array_equal(result.true_positive + result.false_positive + result.true_negative + result.false_negative,
+                                          result.full_grid_cell_days)
+            self.assertEqual(rows.loc[("baseline", "training"), "false_positive"], 2)
+            self.assertEqual(rows.loc[("baseline", "training"), "cutoff_tie_extra_cell_days"], 1)
+            self.assertEqual(rows.loc[("baseline", "validation"), "recall"], .5)
+            self.assertEqual(rows.loc[("randomforest", "validation"), "recall"], 1.)
+            self.assertEqual(rows.loc[("baseline", "test"), "false_positive"], 2)
+            self.assertTrue(np.isnan(rows.loc[("baseline", "test"), "recall"]))
+            self.assertEqual(flagging.select_model(result), "randomforest")
+            self.assertFalse(result.selected_for_prediction.any())
+            self.assertTrue(result.target.eq("is_large_fire").all())
+            pd.testing.assert_frame_equal(result, pd.read_csv(report_path, float_precision="round_trip"), check_exact=True)
+            self.assertEqual({path: path.read_bytes() for path in originals}, originals)
 
 
 if __name__ == "__main__":

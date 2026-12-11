@@ -376,8 +376,9 @@ XGBOOST_PARAM_GRID = {
 CIFFC_XGBOOST_PARAM_GRID = XGBOOST_PARAM_GRID.copy()
 
 # Daily full-grid flag quota; x is the calendar day of year, with January 1 = 1.
-CIFFC_FLAGGING_POLICY = {"peak_percent": 40.0, "peak_day": 180, "width_days": 25.0, "decay_factor": 0.5}
-CIFFC_FLAGGING_PERFORMANCE_PATH = CIFFC_OUTPUTS_DIR / "flagging_performance.csv"
+FLAGGING_POLICY = {"peak_percent": 40.0, "peak_day": 180, "width_days": 25.0, "decay_factor": 0.5}
+FLAGGING_PERFORMANCE_FILENAME = "flagging_performance.csv"
+CIFFC_FLAGGING_PERFORMANCE_PATH = CIFFC_OUTPUTS_DIR / FLAGGING_PERFORMANCE_FILENAME
 
 
 def source_paths(source="cwfis"):

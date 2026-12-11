@@ -1,4 +1,4 @@
-"""Daily full-grid flagging and validation-recall selection for CIFFC models."""
+"""Daily full-grid flagging and validation-recall comparisons for both fire targets."""
 
 import logging
 from pathlib import Path
@@ -26,7 +26,7 @@ def daily_flags(probabilities):
     dates = pd.DatetimeIndex(probabilities.time.values)
     if dates.hasnans or dates.has_duplicates or not dates.equals(dates.normalize()):
         raise ValueError("Flagging dates must be unique calendar dates")
-    rule = config.CIFFC_FLAGGING_POLICY
+    rule = config.FLAGGING_POLICY
     if (not np.isfinite(list(rule.values())).all() or not 0 < rule["peak_percent"] <= 100
             or not 1 <= rule["peak_day"] <= 366 or rule["width_days"] <= 0 or rule["decay_factor"] < 0):
         raise ValueError("Invalid seasonal flagging policy")
@@ -45,15 +45,16 @@ def select_model(performance):
     validation = performance.loc[performance.partition.eq("validation"), ["model", "recall"]]
     if (set(validation.model) != set(MODELS) or validation.model.duplicated().any()
             or not np.isfinite(validation.recall).all() or not validation.recall.between(0, 1).all()):
-        raise ValueError("Selection requires one finite validation recall per CIFFC model")
+        raise ValueError("Selection requires one finite validation recall per model")
     return validation.sort_values(["recall", "model"], ascending=[False, True]).iloc[0].model
 
 
-def evaluate_ciffc(input_path=None, probability_dir=None, output_path=None):
-    """Compare frozen scores; confusion counts apply only to first-small cell-days."""
-    input_path = Path(input_path) if input_path is not None else config.CIFFC_INPUT_DATA_DIR / config.CLEAN_MERGED_FILENAME
-    probability_dir = Path(probability_dir) if probability_dir is not None else config.CIFFC_OUTPUTS_DIR
-    output_path = Path(output_path) if output_path is not None else config.CIFFC_FLAGGING_PERFORMANCE_PATH
+def evaluate_models(input_path=None, probability_dir=None, output_path=None, source="ciffc"):
+    """Evaluate CWFIS on every cell-day and CIFFC on first-small observations only."""
+    paths = config.source_paths(source)
+    input_path = Path(input_path) if input_path is not None else paths["inputs"] / config.CLEAN_MERGED_FILENAME
+    probability_dir = Path(probability_dir) if probability_dir is not None else paths["outputs"]
+    output_path = Path(output_path) if output_path is not None else paths["outputs"] / config.FLAGGING_PERFORMANCE_FILENAME
     if output_path.resolve().is_relative_to(config.DATA_DIR.resolve()):
         raise ValueError("Flagging reports must be separate from source data")
     partitions = partition_dates()
@@ -61,50 +62,63 @@ def evaluate_ciffc(input_path=None, probability_dir=None, output_path=None):
     labels = np.concatenate([np.repeat(name, len(days)) for name, days in partitions.items()])
     with xr.open_dataset(config.PROCESSED_DATA_DIR / "grid.nc") as opened:
         grid = opened.load()
-    with xr.open_dataset(input_path) as source:
-        target_name = config.FIRE_EVENT_COLUMNS[-1]
+    sparse = source == "ciffc"
+    with xr.open_dataset(input_path) as inputs:
+        target_name = config.FIRE_EVENT_COLUMNS[-1] if sparse else config.FIRE_OUTPUT_COLUMNS[-1]
         required = {target_name, "partition", "time", "cell", "lat", "lon"}
-        if not required.issubset(source.variables) or any(source[name].dims != ("observation",) for name in required):
-            raise ValueError("CIFFC flagging requires observation-based targets, partitions, and coordinates")
-        if (source.attrs.get("crs") != config.TARGET_CRS or source.partition.dims != ("observation",)
-                or source[target_name].dims != ("observation",)):
-            raise ValueError("Expected CIFFC observation-based targets/partitions in the configured CRS")
-        target = source[target_name].values
-        cohort_dates = pd.DatetimeIndex(source.time.values)
-        cohort_cells = source.cell.values
-        cohort_labels = source.partition.values
-        time_index = dates.get_indexer(cohort_dates)
-        cell_index = grid.cell.to_index().get_indexer(cohort_cells)
-        if ((time_index < 0).any() or (cell_index < 0).any()
-                or not np.array_equal(labels[time_index], cohort_labels)
-                or pd.MultiIndex.from_arrays([cohort_dates, cohort_cells]).has_duplicates
-                or not np.isin(target, [0, 1]).all()):
-            raise ValueError("CIFFC cell-days must be unique, binary, and aligned with historical partitions/grid")
-        for coordinate in ("lat", "lon"):
-            if not np.array_equal(source[coordinate].values, grid[coordinate].values[cell_index]):
-                raise ValueError(f"CIFFC {coordinate} differs from the common grid")
+        if not required.issubset(inputs.variables) or inputs.attrs.get("crs") != config.TARGET_CRS:
+            raise ValueError("Flagging inputs require targets, partitions, and coordinates in the configured CRS")
+        target = inputs[target_name].values
+        cohort_dates = pd.DatetimeIndex(inputs.time.values)
+        cohort_labels = inputs.partition.values
+        if not np.isin(target, [0, 1]).all():
+            raise ValueError("Flagging targets must be binary without missing values")
+        if sparse:
+            if any(inputs[name].dims != ("observation",) for name in required):
+                raise ValueError("CIFFC flagging requires observation-based targets, partitions, and coordinates")
+            cohort_cells = inputs.cell.values
+            time_index = dates.get_indexer(cohort_dates)
+            cell_index = grid.cell.to_index().get_indexer(cohort_cells)
+            if ((time_index < 0).any() or (cell_index < 0).any()
+                    or not np.array_equal(labels[time_index], cohort_labels)
+                    or pd.MultiIndex.from_arrays([cohort_dates, cohort_cells]).has_duplicates):
+                raise ValueError("CIFFC cell-days must be unique and aligned with historical partitions/grid")
+            for coordinate in ("lat", "lon"):
+                if not np.array_equal(inputs[coordinate].values, grid[coordinate].values[cell_index]):
+                    raise ValueError(f"CIFFC {coordinate} differs from the common grid")
+        else:
+            dimensions = {target_name: ("time", "cell"), "partition": ("time",), "time": ("time",),
+                          "cell": ("cell",), "lat": ("cell",), "lon": ("cell",)}
+            if (any(inputs[name].dims != dims for name, dims in dimensions.items())
+                    or not cohort_dates.equals(dates) or not np.array_equal(cohort_labels, labels)):
+                raise ValueError("CWFIS targets and partitions must cover the configured full historical grid")
+            for coordinate in ("cell", "lat", "lon"):
+                if not np.array_equal(inputs[coordinate].values, grid[coordinate].values):
+                    raise ValueError(f"CWFIS {coordinate} differs from the common grid")
     if any(not (cohort_labels == partition).any() for partition in partitions):
-        raise ValueError("Each historical partition must contain CIFFC observations")
+        raise ValueError("Each historical partition must contain evaluation observations")
 
     def ratio(numerator, denominator):
         return numerator / denominator if denominator else np.nan
 
     rows = []
     for model in MODELS:
-        path = probability_dir / model / f"{model}_probabilities_full.nc"
-        with xr.open_dataset(path) as source:
-            required = {PROBABILITY, "partition", "time", "cell", "lat", "lon"}
-            if not required.issubset(source.variables):
+        suffix = "_full" if sparse else ""
+        probability_name = PROBABILITY if sparse else "large_fire_probability"
+        path = probability_dir / model / f"{model}_probabilities{suffix}.nc"
+        with xr.open_dataset(path) as saved:
+            required = {probability_name, "partition", "time", "cell", "lat", "lon"}
+            if not required.issubset(saved.variables):
                 raise ValueError(f"Historical probability fields missing: {path}")
-            if (source.attrs.get("crs") != config.TARGET_CRS
-                    or not np.array_equal(source.time.values, dates.values)
-                    or not np.array_equal(source.partition.values, labels)):
+            if (saved.attrs.get("crs") != config.TARGET_CRS
+                    or not np.array_equal(saved.time.values, dates.values)
+                    or not np.array_equal(saved.partition.values, labels)):
                 raise ValueError(f"Historical probability dates, partitions, or CRS differ: {path}")
             for coordinate in ("cell", "lat", "lon"):
-                if not np.array_equal(source[coordinate].values, grid[coordinate].values):
+                if not np.array_equal(saved[coordinate].values, grid[coordinate].values):
                     raise ValueError(f"Historical probability {coordinate} differs from the common grid: {path}")
-            flags, fraction, quota = daily_flags(source[PROBABILITY])
-        captured = flags[time_index, cell_index]
+            flags, fraction, quota = daily_flags(saved[probability_name])
+        captured = flags[time_index, cell_index] if sparse else flags
         for partition, days in partitions.items():
             eligible = cohort_labels == partition
             daily = labels == partition
@@ -112,7 +126,7 @@ def evaluate_ciffc(input_path=None, probability_dir=None, output_path=None):
             flagged = captured[eligible]
             tp, fp = int((flagged & positive).sum()), int((flagged & ~positive).sum())
             fn, tn = int((~flagged & positive).sum()), int((~flagged & ~positive).sum())
-            count = int(eligible.sum())
+            count = positive.size
             rows.append({"model": model, "partition": partition,
                          "start": days[0].date().isoformat(), "end": days[-1].date().isoformat(),
                          "full_grid_days": len(days), "cohort_days": cohort_dates[eligible].nunique(),
@@ -132,10 +146,10 @@ def evaluate_ciffc(input_path=None, probability_dir=None, output_path=None):
     validation = result.loc[result.partition.eq("validation")].set_index("model")
     ranks = validation.recall.rank(method="min", ascending=False).astype(int)
     result["validation_recall_rank"] = result.model.map(ranks)
-    result["selected_for_prediction"] = result.model.eq(winner)
+    result["selected_for_prediction"] = sparse & result.model.eq(winner)
     result["target"] = target_name
     result["selection_partition"], result["selection_metric"] = "validation", "recall"
-    for name, value in config.CIFFC_FLAGGING_POLICY.items():
+    for name, value in config.FLAGGING_POLICY.items():
         result[name] = value
     result["quota_rounding"], result["cutoff_ties"] = "ceil", "include_all"
     output_path.parent.mkdir(parents=True, exist_ok=True)

@@ -41,10 +41,11 @@ def main(argv=None):
     predict.add_argument("--model-path", type=Path,
                          help="Override one model artifact: fitted tree pipeline or baseline coefficients CSV")
     predict.add_argument("--output-dir", type=Path, default=config.PREDICTION_OUTPUTS_DIR)
-    flagging = commands.add_parser("flagging", help="Compare CIFFC models under the daily quota and select by validation recall")
-    flagging.add_argument("--input", type=Path, default=config.CIFFC_INPUT_DATA_DIR / config.CLEAN_MERGED_FILENAME)
-    flagging.add_argument("--probability-dir", type=Path, default=config.CIFFC_OUTPUTS_DIR)
-    flagging.add_argument("--output-dir", type=Path, default=config.CIFFC_OUTPUTS_DIR)
+    flagging = commands.add_parser("flagging", help="Compare saved models under the daily quota by validation recall")
+    flagging.add_argument("--source", choices=("cwfis", "ciffc"), default="ciffc")
+    flagging.add_argument("--input", type=Path, help="Defaults to data/inputs/<source>/merged.nc")
+    flagging.add_argument("--probability-dir", type=Path, help="Defaults to outputs/<source>")
+    flagging.add_argument("--output-dir", type=Path, help="Defaults to outputs/<source>")
     train = commands.add_parser("train", help="Fit the baseline and tree challengers on selected inputs")
     train.add_argument("--model", choices=("all", "baseline", "challengers", "randomforest", "xgboost"), default="all",
                        help="Default 'all': baseline, Random Forest, XGBoost; 'challengers': both ensembles")
@@ -73,11 +74,14 @@ def main(argv=None):
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     logger = logging.getLogger(__name__)
     if args.command == "flagging":
-        from src.flagging import evaluate_ciffc
+        from src.flagging import evaluate_models
+        paths = config.source_paths(args.source)
+        output_dir = args.output_dir or paths["outputs"]
         try:
-            evaluate_ciffc(args.input, args.probability_dir, args.output_dir / config.CIFFC_FLAGGING_PERFORMANCE_PATH.name)
+            evaluate_models(args.input, args.probability_dir, output_dir / config.FLAGGING_PERFORMANCE_FILENAME,
+                            source=args.source)
         except (FileNotFoundError, ValueError, OSError) as error:
-            logger.error("CIFFC flagging evaluation failed: %s", error)
+            logger.error("%s flagging evaluation failed: %s", args.source.upper(), error)
             return 1
         return 0
     if args.command == "predict":
